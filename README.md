@@ -33,9 +33,10 @@ src/pde/                  library code
   metrics.py              AULC, normalised gain G(t), t50, N*, bootstrap, logistic midpoint
   lrtable.py              learning-rate table I/O
 scripts/
-  data/                   download_babi.sh, download_checkpoints.py, check_data.py      (E0)
+  data/                   download_babi.sh, prepare_babi.py, download_checkpoints.py, check_data.py   (E0)
   experiments/            run_grid.py (E0-E3 training jobs), select_lr.py (E1)
   analysis/               a1_timing.py, a2_shortcuts.py, a3_late.py, a4_errors.py   (A1-A4, CPU only)
+  slurm/                  env.sh, setup_env.sh, run.sbatch, submit.sh   (NYU HPC job submission)
 tests/                    unit tests and an end-to-end smoke test on synthetic bAbI data (CPU)
 data/                     bAbI files used by every experiment (see data/README.md)
 outputs/                  everything the scripts write: runs/, tables/, figures/, lr_table.json (see outputs/README.md)
@@ -120,6 +121,36 @@ exact match; `--metric rank` uses candidate-ranking accuracy instead.
 ### If time runs short
 
 Add `--reduced` to every `run_grid.py` call: 9 checkpoints, 2 seeds and 3 learning rates (about 100 runs in total).
+
+## Running on NYU HPC Cloud Bursting (Slurm)
+
+Course account `ds_ga_1011-2026fa`, 300 GPU hours per student; the scripts use one A100 40 GB per job
+(partition `c12m85-a100-1`; change `#SBATCH --partition` in `scripts/slurm/run.sbatch` to `g2-standard-12` for an L4).
+Open a terminal from Open OnDemand (NYU VPN off campus), then:
+
+```bash
+# once
+git clone https://github.com/wz3191/pretrain-depth-efficiency && cd pretrain-depth-efficiency
+ls /share/apps/images                       # pick a CUDA 12 image
+PDE_SIF=/share/apps/images/<image>.sif bash scripts/slurm/setup_env.sh   # conda env inside an overlay
+# add the two export lines it prints to ~/.bashrc, then:
+source scripts/slurm/env.sh
+pde_run python -m pytest -q
+pde_run python scripts/data/check_data.py
+pde_run python scripts/data/download_checkpoints.py
+
+# stages (each submits parallel jobs; wait for a stage to finish before the next)
+bash scripts/slurm/submit.sh pilot                      # 1 job
+bash scripts/slurm/submit.sh e1a                        # 3 jobs
+pde_run python scripts/experiments/select_lr.py
+bash scripts/slurm/submit.sh e1b                        # 4 jobs + 1 job for E3
+pde_run python scripts/experiments/select_lr.py
+bash scripts/slurm/submit.sh e2                         # 15 jobs, one per checkpoint
+squeue -u $USER                                         # progress; logs in logs/
+```
+
+Re-submitting a stage is safe: finished runs are skipped. Instances with low GPU use for 20 minutes are shut down
+automatically, so do not keep idle interactive GPU sessions open.
 
 ## Shared training settings (`src/pde/config.py`)
 

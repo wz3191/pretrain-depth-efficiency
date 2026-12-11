@@ -9,8 +9,10 @@
     python scripts/experiments/run_grid.py --exp e2  --card 1          # E2: main grid for this card's 5 checkpoints
     add --dry-run to list the jobs; --reduced for the reduced plan (9 ckpts, 2 seeds, 3 LRs)
 
-Job split: e2 by checkpoint (config.CARDS: each card has early, middle and late checkpoints);
-pilot / e1a / e1b / e3 round-robin over 3 cards.
+Splitting the work across GPUs / Slurm jobs (combine freely; all filters are applied in this order):
+    --ckpt 4000 16000         only these checkpoints
+    --card K                  e2: the card's 5 checkpoints (config.CARDS); other experiments: every 3rd job
+    --shard i --num-shards M  every M-th remaining job, starting at the i-th (i = 1..M)
 """
 import argparse
 import sys
@@ -60,6 +62,9 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--exp", required=True, choices=["pilot", "e1a", "e1b", "e2", "e3"])
     ap.add_argument("--card", type=int, choices=sorted(config.CARDS), help="omit to run every job here")
+    ap.add_argument("--ckpt", type=int, nargs="+", help="only these checkpoints (steps)")
+    ap.add_argument("--shard", type=int, default=1, help="1-based shard index (with --num-shards)")
+    ap.add_argument("--num-shards", type=int, default=1)
     ap.add_argument("--reduced", action="store_true")
     ap.add_argument("--all-n", action="store_true", help="e1b: sweep LRs at every N (if E1a found sensitivity)")
     ap.add_argument("--dry-run", action="store_true")
@@ -68,13 +73,19 @@ def main():
     a = ap.parse_args()
 
     jobs, missing = jobs_for(a.exp, a.reduced, a.all_n)
+    if not 1 <= a.shard <= a.num_shards:
+        ap.error("--shard must be between 1 and --num-shards")
+    if a.ckpt:
+        jobs = [j for j in jobs if j[1] in set(a.ckpt)]
     if a.card:
         if a.exp == "e2":
             jobs = [j for j in jobs if j[1] in config.CARDS[a.card]]
         else:
             jobs = [j for i, j in enumerate(jobs) if i % len(config.CARDS) == a.card - 1]
     todo = [j for j in jobs if not (config.RUNS_DIR / f"{run_name(j[0], j[1], j[2], j[3], j[4])}.meta.json").exists()]
-    print(f"{a.exp}: {len(jobs)} jobs for this card, {len(jobs) - len(todo)} already done, {len(todo)} to run")
+    jobs = [j for i, j in enumerate(jobs) if i % a.num_shards == a.shard - 1]
+    todo = [j for j in todo if j in jobs]
+    print(f"{a.exp}: {len(jobs)} jobs selected, {len(jobs) - len(todo)} already done, {len(todo)} to run")
     if missing:
         print("waiting for a learning rate (skipped for now):", ", ".join(missing))
     if a.dry_run:
