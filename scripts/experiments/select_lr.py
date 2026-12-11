@@ -9,6 +9,7 @@ The question-removed baseline (E3, variant noq) is tuned the same way, so it is 
     python scripts/experiments/select_lr.py
 """
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -63,7 +64,9 @@ def main():
 
     table = {"lr": lr, "lr_noq": lr_noq, "pending": pending, "incomplete": incomplete, "capped": capped}
     config.LR_TABLE.parent.mkdir(parents=True, exist_ok=True)
-    config.LR_TABLE.write_text(json.dumps(table, indent=1))
+    tmp = config.LR_TABLE.with_suffix(f".tmp{os.getpid()}")       # atomic: several sessions may share the folder
+    tmp.write_text(json.dumps(table, indent=1))
+    os.replace(tmp, config.LR_TABLE)
 
     grid = pd.DataFrame([{"ckpt": int(c), **{f"N={n}": f"{v[str(n)]:g}" if str(n) in v else "-" for n in config.N_VALUES}}
                          for c, v in sorted(lr.items(), key=lambda kv: int(kv[0]))])
@@ -82,7 +85,9 @@ def main():
     print(f"\nwrote {config.LR_TABLE}")
     tab = config.TABLES_DIR / "lr_sweep.csv"
     tab.parent.mkdir(parents=True, exist_ok=True)
-    df.to_csv(tab, index=False)
+    tmp = tab.with_suffix(f".tmp{os.getpid()}")
+    df.to_csv(tmp, index=False)
+    os.replace(tmp, tab)
 
 
 if __name__ == "__main__":

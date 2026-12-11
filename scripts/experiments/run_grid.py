@@ -5,8 +5,8 @@
                                                            #     sweep for E3 (6 runs), plus the extra LR of every
                                                            #     "pending" cell in lr_table.json
     python scripts/experiments/select_lr.py                # choose the LR of each cell (re-run after every lr round)
-    python scripts/experiments/run_grid.py --exp e2        # E2: seeds 0-2 at each cell's chosen LR (seed 0 = E1 run)
-    python scripts/experiments/run_grid.py --exp e3        # E3: question removed, step0/143000, N=1024, 3 seeds at
+    python scripts/experiments/run_grid.py --exp e2        # E2: seeds 1-2 at each cell's chosen LR (seed 0 = E1 run)
+    python scripts/experiments/run_grid.py --exp e3        # E3: question removed, step0/143000, N=1024, seeds 1-2 at
                                                            #     its own chosen LR (seed 0 = sweep run)
     add --dry-run to list the jobs; --reduced for the emergency plan (6 checkpoints)
 
@@ -47,7 +47,7 @@ def jobs_for(exp: str, reduced: bool, only=None):
             if lr is None:
                 missing.append(f"noq step{c} N={config.E3_N}")
                 continue
-            jobs += [("noq", c, config.E3_N, s, lr) for s in config.SEEDS]
+            jobs += [("noq", c, config.E3_N, s, lr) for s in config.SEEDS if s != 0]   # seed 0 = sweep run
     elif exp == "e2":
         for c in ckpts:
             for n in config.N_VALUES:
@@ -55,7 +55,7 @@ def jobs_for(exp: str, reduced: bool, only=None):
                 if lr is None:
                     missing.append(f"step{c} N={n}")
                     continue
-                jobs += [("full", c, n, s, lr) for s in config.SEEDS]
+                jobs += [("full", c, n, s, lr) for s in config.SEEDS if s != 0]  # seed 0 = sweep run
     else:
         raise ValueError(exp)
     return jobs, missing
@@ -69,6 +69,7 @@ def main():
     ap.add_argument("--num-shards", type=int, default=1)
     ap.add_argument("--reduced", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--strict", action="store_true", help="e2/e3: fail if any cell has no final LR yet")
     ap.add_argument("--max-len", type=int, default=2048)
     ap.add_argument("--micro-batch", type=int, default=8)
     a = ap.parse_args()
@@ -82,6 +83,8 @@ def main():
     print(f"{a.exp}: {len(jobs)} jobs selected, {len(jobs) - len(todo)} already done, {len(todo)} to run")
     if missing:
         print("waiting for a learning rate (skipped for now):", ", ".join(missing))
+        if a.strict and not a.dry_run:
+            sys.exit("!! these cells have no final learning rate in outputs/lr_table.json: run E1 first / git pull")
     if a.dry_run:
         for j in todo:
             print("  ", run_name(*j))

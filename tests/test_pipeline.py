@@ -116,8 +116,9 @@ def test_job_counts(tmp_path, monkeypatch):
     monkeypatch.setattr(lrtable, "load", lambda *a, **k: table)
     assert len(run_grid.jobs_for("lr", False)[0]) == 108 + 6 + 1            # 9 ckpts x 4 N x 3 LRs + E3 sweep + 1 extra
     jobs, missing = run_grid.jobs_for("e2", False)
-    assert len(jobs) == 35 * 3 and missing == ["step0 N=16"]                # 3 seeds per final cell
-    assert len(run_grid.jobs_for("e3", False)[0]) == 6                      # 2 ckpts x 3 seeds
+    assert len(jobs) == 35 * 2 and missing == ["step0 N=16"]                # seeds 1-2 per final cell
+    assert {j[3] for j in jobs} == {1, 2}                                   # seed 0 is the E1 sweep run
+    assert len(run_grid.jobs_for("e3", False)[0]) == 4                      # 2 ckpts x seeds 1-2
     for parts in config.PARTS.values():                                     # every split covers each ckpt once
         assert sorted(c for cs in parts.values() for c in cs) == sorted(config.CHECKPOINTS)
 
