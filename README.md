@@ -100,7 +100,7 @@ clashes) and run `select_lr.py` once more there before the analyses: it must giv
 ```bash
 python scripts/analysis/a1_timing.py      # RQ1: t50 with CIs, differences between tasks, N*, main figure
 python scripts/analysis/a2_shortcuts.py   # RQ2: baseline table, shortcut-solvable vs shortcut-fails curves and t50
-python scripts/analysis/a3_late.py        # RQ3: trend over the last five checkpoints
+python scripts/analysis/a3_late.py        # RQ3: trend over the last three checkpoints (64k, 100k, 143k)
 python scripts/analysis/a4_errors.py      # error types and distance to the supporting facts
 ```
 

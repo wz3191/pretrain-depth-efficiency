@@ -1,9 +1,9 @@
 """A3 (RQ3): does sample efficiency keep improving at the end of pretraining?
 
-Uses only the last five checkpoints (64k, 80k, 100k, 120k, 143k), per task:
+Uses only the last three checkpoints (config.LATE_CHECKPOINTS: 64k, 100k, 143k), per task:
   1. which checkpoint has the highest AULC (peak),
   2. AULC(peak) - AULC(143000) with a 95% bootstrap CI (seeds and questions resampled jointly),
-  3. least-squares slope of AULC on log10(tokens) over the five points, with a 95% bootstrap CI.
+  3. least-squares slope of AULC on log10(tokens) over these points, with a 95% bootstrap CI.
 "Overtraining signal" = peak before 143000, difference CI above 0, slope CI below 0.
 
 Outputs: tables/a3_late.csv, tables/a3_late_aulc.csv, figures/a3_late

@@ -77,10 +77,12 @@ def main():
     jobs, missing = jobs_for(a.exp, a.reduced, a.ckpt)
     if not 1 <= a.shard <= a.num_shards:
         ap.error("--shard must be between 1 and --num-shards")
-    todo = [j for j in jobs if not (config.RUNS_DIR / f"{run_name(j[0], j[1], j[2], j[3], j[4])}.meta.json").exists()]
-    jobs = [j for i, j in enumerate(jobs) if i % a.num_shards == a.shard - 1]
-    todo = [j for j in todo if j in jobs]
-    print(f"{a.exp}: {len(jobs)} jobs selected, {len(jobs) - len(todo)} already done, {len(todo)} to run")
+    done = [j for j in jobs if (config.RUNS_DIR / f"{run_name(*j)}.meta.json").exists()]
+    todo = [j for j in jobs if j not in done]
+    # balance the shards: deal the remaining jobs out largest-N first (N=1024 runs take ~5x longer than N=16)
+    todo.sort(key=lambda j: (-j[2], j[1], j[3], j[4], j[0]))
+    todo = [j for i, j in enumerate(todo) if i % a.num_shards == a.shard - 1]
+    print(f"{a.exp}: {len(jobs)} jobs in total, {len(done)} already done, {len(todo)} to run in shard {a.shard}")
     if missing:
         print("waiting for a learning rate (skipped for now):", ", ".join(missing))
         if a.strict and not a.dry_run:
