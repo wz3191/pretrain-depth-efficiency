@@ -3,6 +3,7 @@
 # (Cloud Bursting shuts down instances whose GPU stays idle for ~20 minutes).
 #
 #   bash scripts/run_all.sh --until lr         # LR selection: 9 checkpoints x 3 LRs at N=256 (27 runs) + select_lr.py
+#   bash scripts/run_all.sh --from check       # E1a: is the N=256 LR choice also (near-)best at N=16 and N=1024?
 #   bash scripts/run_all.sh --from e2          # main grid E2 (+ E3 alongside); needs outputs/lr_table.json (git pull)
 #   bash scripts/run_all.sh                    # both
 #   bash scripts/run_all.sh --workers 2        # processes per GPU (default 3; a 160M model is small)
@@ -53,6 +54,15 @@ select_lr() {
   [ "$DRY" -eq 1 ] && { echo "(dry run: would run select_lr.py)"; return; }
   pde_run python scripts/experiments/select_lr.py | tee -a logs/select_lr.log
 }
+
+# LR robustness check (E1a): does the LR chosen at N=256 stay (near-)best at N=16 and N=1024?
+# 3 checkpoints (0, 4000, 143000) x N {16, 256, 1024} x 3 LRs; runs already done are skipped
+if [ "$FROM" = check ]; then
+  run_stage e1a --exp e1a
+  select_lr
+  echo "$(date '+%F %T')  E1a check done: see the 'E1a check' table in logs/select_lr.log"
+  exit 0
+fi
 
 # current plan (after the pilot): LR selection on all checkpoints at N=256, then E2 (+ E3 alongside)
 if [ "$FROM" != e2 ]; then
