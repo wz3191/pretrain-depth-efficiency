@@ -208,10 +208,14 @@ def main():
     ap.add_argument("--out-dir", type=Path, default=config.RUNS_DIR)
     ap.add_argument("--max-len", type=int, default=2048)
     ap.add_argument("--micro-batch", type=int, default=8)
+    ap.add_argument("--min-steps", type=int, default=config.MIN_STEPS,
+                    help="diagnostics: set --min-steps = --max-steps to train without early stopping")
+    ap.add_argument("--max-steps", type=int, default=config.MAX_STEPS)
     ap.add_argument("--overwrite", action="store_true")
     a = ap.parse_args()
     meta = run_one(a.ckpt, a.N, a.seed, a.lr, load_data(a.data_dir), variant=a.variant, model_name=a.model,
-                   out_dir=a.out_dir, max_len=a.max_len, micro_batch=a.micro_batch, overwrite=a.overwrite)
+                   out_dir=a.out_dir, max_len=a.max_len, micro_batch=a.micro_batch, overwrite=a.overwrite,
+                   min_steps=a.min_steps, max_steps=a.max_steps)
     print(json.dumps({k: meta[k] for k in ("name", "best_step", "dev_acc", "test_acc", "train_seconds")}, indent=1))
 
 
