@@ -38,6 +38,7 @@ scripts/
   analysis/               a1_timing.py, a2_shortcuts.py, a3_late.py, a4_errors.py   (A1-A4, CPU only)
   slurm/                  env.sh, setup_env.sh, run.sbatch, submit.sh   (NYU HPC environment / batch jobs)
   run_all.sh              all GPU stages back to back in one session
+  setup_env.sh            one-command environment setup (Miniforge + Python 3.11 + requirements)
 tests/                    unit tests and an end-to-end smoke test on synthetic bAbI data (CPU)
 data/                     bAbI files used by every experiment (see data/README.md)
 outputs/                  everything the scripts write: runs/, tables/, figures/, lr_table.json (see outputs/README.md)
@@ -137,11 +138,8 @@ In a terminal inside the session:
 
 ```bash
 git clone https://github.com/wz3191/pretrain-depth-efficiency && cd pretrain-depth-efficiency
-python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
-#   prints "... True"  -> pip install --user -r requirements.txt     (no container needed)
-#   otherwise          -> PDE_SIF=/share/apps/images/<cuda 12 image>.sif bash scripts/slurm/setup_env.sh
-#                         and export the two lines it prints
-source scripts/slurm/env.sh
+bash scripts/setup_env.sh                   # ~10 min: Python 3.11 + PyTorch + requirements in ~/miniforge3 (env "pde")
+source scripts/slurm/env.sh                 # every new terminal: activates the env
 pde_run python -m pytest -q                 # ~1 minute
 pde_run python scripts/data/check_data.py   # tracker 100% OK, answers single-token
 tmux new -s pde                             # keeps running if the browser tab closes (detach: Ctrl-b d)

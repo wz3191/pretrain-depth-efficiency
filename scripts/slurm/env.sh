@@ -6,6 +6,15 @@ export PDE_SIF="${PDE_SIF:-}"                                     # e.g. /share/
 export PDE_OVERLAY="${PDE_OVERLAY:-$HOME/pde-env/overlay-15GB-500K.ext3}"
 export HF_HOME="${HF_HOME:-$HOME/hf_cache}"                       # model checkpoints (~6 GB)
 
+# Without a container: activate the conda env created by scripts/setup_env.sh (if it exists).
+if [ -z "$PDE_SIF" ] && [ -f "${PDE_CONDA:-$HOME/miniforge3}/etc/profile.d/conda.sh" ]; then
+  case $- in *u*) _pde_u=1; set +u ;; *) _pde_u=0 ;; esac   # conda's scripts are not "set -u" safe
+  source "${PDE_CONDA:-$HOME/miniforge3}/etc/profile.d/conda.sh"
+  conda activate pde 2>/dev/null || echo "conda env 'pde' not found: run  bash scripts/setup_env.sh"
+  [ "$_pde_u" = 1 ] && set -u
+  unset _pde_u
+fi
+
 # pde_run CMD ARGS... : run a command inside the container (read-only overlay) or directly
 pde_run() {
   if [ -n "$PDE_SIF" ]; then
