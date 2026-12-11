@@ -1,19 +1,18 @@
-"""Run the SFT jobs of one experiment on one GPU card. Finished runs are skipped, so re-running is always safe
-(e.g. re-run e2 later to pick up checkpoints whose learning rate was not chosen yet).
+"""Run the SFT jobs of one experiment on this GPU. Finished runs are skipped, so re-running is always safe.
 
-    python scripts/experiments/run_grid.py --exp pilot                 # E0: step0 + step143000, N=1024, seed 0, lr 1e-4
-    python scripts/experiments/run_grid.py --exp lr                    # E1 (current plan): 9 ckpts x 3 LRs at N=256 (27 runs)
-    python scripts/experiments/run_grid.py --exp e1a                   # E1a: 3 ckpts x N{16,256,1024} x 3 LRs (27 runs, 9 shared with lr)
-    python scripts/experiments/select_lr.py                            # decide (after E1a), again after E1b
-    python scripts/experiments/run_grid.py --exp e1b --all-n           # E1b fallback: every ckpt x every N x 3 LRs (only if E1a fails)
-    python scripts/experiments/run_grid.py --exp e3                    # E3: question removed, step0/143000, N=1024, 3 seeds (6 runs)
-    python scripts/experiments/run_grid.py --exp e2                    # E2: 9 ckpts x 4 N x 3 seeds (108 runs)
+    python scripts/experiments/run_grid.py --exp pilot     # E0: step0 + step143000, N=1024, seed 0, lr 1e-4
+    python scripts/experiments/run_grid.py --exp lr        # E1: every (ckpt, N) x LRS, seed 0 (108 runs) + the same
+                                                           #     sweep for E3 (6 runs), plus the extra LR of every
+                                                           #     "pending" cell in lr_table.json
+    python scripts/experiments/select_lr.py                # choose the LR of each cell (re-run after every lr round)
+    python scripts/experiments/run_grid.py --exp e2        # E2: seeds 0-2 at each cell's chosen LR (seed 0 = E1 run)
+    python scripts/experiments/run_grid.py --exp e3        # E3: question removed, step0/143000, N=1024, 3 seeds at
+                                                           #     its own chosen LR (seed 0 = sweep run)
     add --dry-run to list the jobs; --reduced for the emergency plan (6 checkpoints)
 
-Splitting the work across GPUs / Slurm jobs (combine freely; all filters are applied in this order):
-    --ckpt 4000 16000         only these checkpoints
-    --card K                  e2: the card's 5 checkpoints (config.CARDS); other experiments: every 3rd job
-    --shard i --num-shards M  every M-th remaining job, starting at the i-th (i = 1..M)
+Splitting the work (filters are applied in this order):
+    --ckpt 0 4000 143000       only these checkpoints (see config.PARTS for balanced splits over 2 or 3 machines)
+    --shard i --num-shards M   every M-th remaining job, starting at the i-th (i = 1..M)
 """
 import argparse
 import sys
@@ -25,30 +24,30 @@ from pde import config, lrtable  # noqa: E402
 from pde.train import load_data, run_name, run_one  # noqa: E402
 
 
-def jobs_for(exp: str, reduced: bool, all_n: bool):
+def jobs_for(exp: str, reduced: bool, only=None):
     ckpts = config.REDUCED_CHECKPOINTS if reduced else config.CHECKPOINTS
-    seeds = config.SEEDS
-    lrs = config.LRS
+    if only:
+        ckpts = tuple(c for c in ckpts if c in set(only))
     table = lrtable.load()
     jobs, missing = [], []
     if exp == "pilot":
         jobs = [("full", c, 1024, 0, 1e-4) for c in (0, 143000)]
     elif exp == "lr":
-        # learning-rate selection: every checkpoint x every candidate LR at N=256, seed 0
-        jobs = [("full", c, config.LR_SELECT_N, 0, lr) for c in ckpts for lr in lrs]
-    elif exp == "e1a":
-        jobs = [("full", c, n, 0, lr) for c in config.E1A_CHECKPOINTS for n in config.E1A_N for lr in lrs]
-    elif exp == "e1b":
-        ns = config.N_VALUES if all_n else (config.LR_SELECT_N,)
-        jobs = [("full", c, n, 0, lr) for c in ckpts for n in ns for lr in lrs
-                if all_n or c not in config.E1A_CHECKPOINTS]
+        jobs = [("full", c, n, 0, lr) for c in ckpts for n in config.N_VALUES for lr in config.LRS]
+        # E3 baseline gets its own LR sweep too (same candidates), so it is not handicapped by a borrowed LR
+        jobs += [("noq", c, config.E3_N, 0, lr) for c in config.E3_CHECKPOINTS if c in ckpts for lr in config.LRS]
+        for p in (table or {}).get("pending", []):
+            if p["ckpt"] in ckpts:
+                jobs.append((p.get("variant", "full"), p["ckpt"], p["N"], 0, p["add_lr"]))
     elif exp == "e3":
         for c in config.E3_CHECKPOINTS:
-            lr = lrtable.lr_for(table, c, config.E3_N)
-            if lr is None:
-                missing.append(f"step{c} (needs its learning rate: select_lr.py)")
+            if c not in ckpts:
                 continue
-            jobs += [("noq", c, config.E3_N, s, lr) for s in seeds]
+            lr = lrtable.lr_for(table, c, config.E3_N, variant="noq")
+            if lr is None:
+                missing.append(f"noq step{c} N={config.E3_N}")
+                continue
+            jobs += [("noq", c, config.E3_N, s, lr) for s in config.SEEDS]
     elif exp == "e2":
         for c in ckpts:
             for n in config.N_VALUES:
@@ -56,7 +55,7 @@ def jobs_for(exp: str, reduced: bool, all_n: bool):
                 if lr is None:
                     missing.append(f"step{c} N={n}")
                     continue
-                jobs += [("full", c, n, s, lr) for s in seeds]
+                jobs += [("full", c, n, s, lr) for s in config.SEEDS]
     else:
         raise ValueError(exp)
     return jobs, missing
@@ -64,28 +63,19 @@ def jobs_for(exp: str, reduced: bool, all_n: bool):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--exp", required=True, choices=["pilot", "lr", "e1a", "e1b", "e2", "e3"])
-    ap.add_argument("--card", type=int, choices=sorted(config.CARDS), help="omit to run every job here")
+    ap.add_argument("--exp", required=True, choices=["pilot", "lr", "e2", "e3"])
     ap.add_argument("--ckpt", type=int, nargs="+", help="only these checkpoints (steps)")
     ap.add_argument("--shard", type=int, default=1, help="1-based shard index (with --num-shards)")
     ap.add_argument("--num-shards", type=int, default=1)
     ap.add_argument("--reduced", action="store_true")
-    ap.add_argument("--all-n", action="store_true", help="e1b: sweep LRs at every N (if E1a found sensitivity)")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--max-len", type=int, default=2048)
     ap.add_argument("--micro-batch", type=int, default=8)
     a = ap.parse_args()
 
-    jobs, missing = jobs_for(a.exp, a.reduced, a.all_n)
+    jobs, missing = jobs_for(a.exp, a.reduced, a.ckpt)
     if not 1 <= a.shard <= a.num_shards:
         ap.error("--shard must be between 1 and --num-shards")
-    if a.ckpt:
-        jobs = [j for j in jobs if j[1] in set(a.ckpt)]
-    if a.card:
-        if a.exp == "e2":
-            jobs = [j for j in jobs if j[1] in config.CARDS[a.card]]
-        else:
-            jobs = [j for i, j in enumerate(jobs) if i % len(config.CARDS) == a.card - 1]
     todo = [j for j in jobs if not (config.RUNS_DIR / f"{run_name(j[0], j[1], j[2], j[3], j[4])}.meta.json").exists()]
     jobs = [j for i, j in enumerate(jobs) if i % a.num_shards == a.shard - 1]
     todo = [j for j in todo if j in jobs]

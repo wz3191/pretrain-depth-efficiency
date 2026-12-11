@@ -26,13 +26,13 @@ REDUCED_CHECKPOINTS = (0, 1000, 4000, 16000, 64000, 143000)    # emergency fallb
 
 N_VALUES = (16, 64, 256, 1024)             # SFT examples per task, x4 spacing
 SEEDS = (0, 1, 2)
-LRS = (1e-5, 3e-5, 1e-4)                  # pilot: 1e-4 fails at step143000, 3e-5 best
-LR_SELECT_N = 256                          # N used to pick the learning rate per checkpoint
-E1A_CHECKPOINTS = (0, 4000, 143000)        # early / middle / late
-E1A_N = (16, 256, 1024)
+# Learning rate: every (checkpoint, N) cell picks its own best LR on dev (seed 0) from the same candidates.
+LRS = (1e-5, 3e-5, 1e-4)                  # pilot: 1e-4 fails at step143000, 3e-5 best there
+# If a cell's best LR is the smallest or largest one tried, the next value on this ladder is added for that cell
+# (repeated until the best LR is inside the tried range, or the ladder ends), so no cell is limited by the grid edge.
+LR_LADDER = (1e-6, 3e-6, 1e-5, 3e-5, 1e-4, 3e-4, 1e-3)
 E3_CHECKPOINTS = (0, 143000)
 E3_N = 1024
-LR_TOLERANCE = 0.01                        # E1a: "insensitive to N" if within 1 point of dev accuracy
 
 DEV_PER_TASK = 150
 DEV_SEED = 1234
@@ -46,13 +46,14 @@ EVAL_EVERY = 50
 PATIENCE = 6                               # evaluations without improvement ...
 PATIENCE_EPOCHS = 5                        # ... but never less than 5 epochs (matters for large N, e.g. step0 at N=1024)
 MIN_STEPS = 200
-MAX_STEPS = 3000
+MAX_STEPS = 5000                           # runs stop by early stopping well before this; a run that
+                                           # reaches it is reported by select_lr.py (not converged)
 
-# GPU card assignment: each card gets early, middle and late checkpoints
-CARDS = {
-    1: (0, 2000, 64000),
-    2: (256, 4000, 100000),
-    3: (1000, 16000, 143000),
+# Splitting the work across machines by checkpoint (each machine runs its checkpoints end to end:
+# LR sweep -> per-cell choice -> seeds 1-2 -> E3 for its E3 checkpoints). Each part mixes early, middle and late.
+PARTS = {
+    2: {1: (0, 1000, 4000, 64000, 143000), 2: (256, 2000, 16000, 100000)},
+    3: {1: (0, 4000, 143000), 2: (256, 16000, 100000), 3: (1000, 2000, 64000)},
 }
 
 

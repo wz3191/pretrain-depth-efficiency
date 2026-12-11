@@ -34,7 +34,7 @@ def _fake_runs(data_dir: Path, runs: Path):
                 f.write(json.dumps({"ckpt": c, "N": n, "seed": s, "lr": lr, "variant": variant, "task": e.task,
                                     "qid": e.qid, "gold": e.answer, "pred_gen": pred, "pred_rank": pred}) + "\n")
         (runs / f"{name}.meta.json").write_text(json.dumps({"ckpt": c, "N": n, "seed": s, "lr": lr,
-                                                             "dev_acc": 0.9 if lr == 1e-4 else 0.2}))
+                                                             "dev_acc": 0.9 if lr == 3e-5 else 0.2}))
 
     for c in config.CHECKPOINTS:
         for n in config.N_VALUES:
@@ -43,14 +43,16 @@ def _fake_runs(data_dir: Path, runs: Path):
                     mid = {1: 9.3, 2: 10.1, 3: 10.9}[t]
                     g = 1 / (1 + np.exp(-(x[c] - mid) / 0.3)) if c else 0.0
                     return 0.17 + 0.75 * g * (0.4 + 0.6 * np.log(n) / np.log(1024))
-                write("full", c, n, s, 1e-4, p)
-            if n == config.LR_SELECT_N:
-                for lr in config.LRS:
-                    if lr != 1e-4:
-                        write("full", c, n, 0, lr, lambda t: 0.2)
+                write("full", c, n, s, 3e-5, p)
+            for lr in config.LRS:                  # rest of the seed-0 LR sweep, worse on dev
+                if lr != 3e-5:
+                    write("full", c, n, 0, lr, lambda t: 0.2)
     for c in config.E3_CHECKPOINTS:
         for s in config.SEEDS:
-            write("noq", c, config.E3_N, s, 1e-4, lambda t: 0.3)
+            write("noq", c, config.E3_N, s, 3e-5, lambda t: 0.3)
+        for lr in config.LRS:
+            if lr != 3e-5:
+                write("noq", c, config.E3_N, 0, lr, lambda t: 0.2)
 
 
 def test_analysis_scripts(tmp_path):
@@ -65,8 +67,9 @@ def test_analysis_scripts(tmp_path):
         assert r.returncode == 0, f"{cmd}\n{r.stdout[-2000:]}\n{r.stderr[-3000:]}"
         assert "missing" not in r.stdout, r.stdout[-2000:]
     lr = json.loads((res / "lr_table.json").read_text())
-    assert lr["mode"] == "per_ckpt" and set(lr["per_ckpt"].values()) == {1e-4}   # fake data: 1e-4 best
-    assert len(lr["per_ckpt"]) == len(config.CHECKPOINTS)
+    assert not lr["pending"] and not lr["incomplete"]                              # fake data: 3e-5 best
+    assert {v for by_n in lr["lr"].values() for v in by_n.values()} == {3e-5}
+    assert len(lr["lr"]) == len(config.CHECKPOINTS) and all(len(v) == len(config.N_VALUES) for v in lr["lr"].values())
     for f in ("a1_t50", "a1_delta", "a1_nstar", "a2_baselines", "a2_groups", "a3_late", "a4_error_types",
               "a4_distance", "test_labels"):
         assert (res / "tables" / f"{f}.csv").exists(), f

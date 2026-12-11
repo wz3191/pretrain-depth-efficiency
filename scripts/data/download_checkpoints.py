@@ -1,7 +1,7 @@
-"""Pre-download the 15 Pythia-160M-deduped checkpoints into the Hugging Face cache (about 6 GB in total).
+"""Pre-download the Pythia-160M-deduped checkpoints of config.CHECKPOINTS into the Hugging Face cache.
 
-    python scripts/data/download_checkpoints.py              # all 15
-    python scripts/data/download_checkpoints.py --card 2     # only the checkpoints assigned to GPU card 2
+    python scripts/data/download_checkpoints.py                      # all 9 (about 3.5 GB)
+    python scripts/data/download_checkpoints.py --ckpt 0 4000 143000 # only these
 """
 import argparse
 import sys
@@ -13,9 +13,9 @@ from huggingface_hub import snapshot_download  # noqa: E402
 from pde import config  # noqa: E402
 
 ap = argparse.ArgumentParser()
-ap.add_argument("--card", type=int, choices=sorted(config.CARDS))
+ap.add_argument("--ckpt", type=int, nargs="+")
 a = ap.parse_args()
-steps = config.CARDS[a.card] if a.card else config.CHECKPOINTS
+steps = a.ckpt or config.CHECKPOINTS
 for s in steps:
     rev = config.revision(s)
     path = snapshot_download(config.MODEL_NAME, revision=rev, allow_patterns=["*.json", "*.safetensors", "*.txt"])

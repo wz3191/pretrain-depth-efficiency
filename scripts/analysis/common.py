@@ -24,18 +24,18 @@ INK, MUTED, GRID = "#333333", "#888888", "#e6e6e6"
 
 def load_predictions(variant: str = "full", runs_dir: Path = config.RUNS_DIR,
                      selected_lr_only: bool = True) -> pd.DataFrame:
-    """All per-question predictions. For variant 'full', keep only runs that used the selected learning rate
-    (the LR sweep of E1 leaves other runs in the same folder)."""
+    """All per-question predictions, keeping only runs at each cell's selected learning rate
+    (the LR sweeps leave runs at other learning rates in the same folder)."""
     files = sorted(runs_dir.glob(f"{variant}_*.jsonl"))
     if not files:
         raise SystemExit(f"no {variant} runs in {runs_dir}")
     df = pd.concat([pd.read_json(f, lines=True) for f in files], ignore_index=True)
-    if variant == "full" and selected_lr_only:
+    if selected_lr_only:
         table = lrtable.load()
         if table is None:
             raise SystemExit("outputs/lr_table.json missing: run scripts/experiments/select_lr.py first")
         cells = df[["ckpt", "N"]].drop_duplicates()
-        cells["lr_sel"] = [lrtable.lr_for(table, int(c), int(n)) for c, n in zip(cells.ckpt, cells.N)]
+        cells["lr_sel"] = [lrtable.lr_for(table, int(c), int(n), variant) for c, n in zip(cells.ckpt, cells.N)]
         df = df.merge(cells, on=["ckpt", "N"])
         df = df[np.isclose(df.lr, df.lr_sel.astype(float).fillna(-1))].drop(columns="lr_sel")
     df["correct_gen"] = df.pred_gen == df.gold

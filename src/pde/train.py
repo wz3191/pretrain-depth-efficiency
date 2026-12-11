@@ -186,7 +186,8 @@ def run_one(ckpt: int | None, n: int, seed: int, lr: float, data: Data, *, varia
             "variant": variant, "model": model_name, "best_step": best["step"], "dev_acc": best["dev_acc"],
             "stopped_step": step, "test_acc": test_acc, "train_seconds": round(train_time, 1),
             "eval_seconds": round(time.time() - t1, 1), "n_train": len(train), "n_truncated": n_trunc,
-            "n_support_lost": n_support_lost, "max_len": max_len, "patience_evals": patience, "history": history,
+            "n_support_lost": n_support_lost, "max_len": max_len, "patience_evals": patience, "max_steps": max_steps, "min_steps": min_steps,
+            "eval_every": eval_every, "micro_batch": micro_batch, "history": history,
             "device": str(device), "amp_dtype": str(dt)}
     meta_path.write_text(json.dumps(meta, indent=1))
     del model, best_state, opt
