@@ -57,9 +57,9 @@ PATIENCE_EPOCHS = 5
 EXTEND_IF_BEST_AFTER = 0.8
 MAX_TRAIN_STEPS = 12000
 
-# Partitions a Slurm job may start on (whichever has a free GPU first): A100 only. run_all.sh picks 3 processes
-# on a 40 GB GPU (and would pick 2 on a 24 GB one).
-SLURM_PARTITIONS = "c12m85-a100-1,c24m170-a100-2"
+# Slurm partition for the jobs (NYU Cloud Bursting accepts one partition per job): 1x A100 40 GB.
+# run_all.sh picks 3 processes on a 40 GB GPU (and would pick 2 on a 24 GB one).
+SLURM_PARTITIONS = "c12m85-a100-1"
 
 
 def revision(step: int) -> str:

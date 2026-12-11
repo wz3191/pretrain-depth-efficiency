@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Submit the GPU work as Slurm jobs. Each job runs scripts/run_all.sh for its part; jobs may start on any partition
-# in config.SLURM_PARTITIONS (A100), whichever is free first, and all write to the same outputs/runs/.
+# Submit the GPU work as Slurm jobs. Each job runs scripts/run_all.sh for its part on partition
+# config.SLURM_PARTITIONS (A100), and all write to the same outputs/runs/.
 #
 #   bash scripts/slurm/submit.sh e1     # E1, 10 jobs: one per checkpoint (4 N x 3 LRs = 12 sweep runs each)
 #                                       #   + 1 job for the E3 sweep (step0/143000, N=1024, 6 runs)
