@@ -92,9 +92,9 @@ def accuracy(preds: list[dict], examples: list[Example], key: str) -> float:
 
 def run_one(ckpt: int | None, n: int, seed: int, lr: float, data: Data, *, variant: str = "full",
             model_name: str = config.MODEL_NAME, out_dir: Path = config.RUNS_DIR, max_len: int = 2048,
-            batch_size: int = config.BATCH_SIZE, micro_batch: int = 16, max_steps: int = config.MAX_STEPS,
+            batch_size: int = config.BATCH_SIZE, micro_batch: int = 8, max_steps: int = config.MAX_STEPS,
             min_steps: int = config.MIN_STEPS, eval_every: int = config.EVAL_EVERY,
-            patience: int = config.PATIENCE, eval_batch: int = 64, device: str | None = None,
+            patience: int = config.PATIENCE, eval_batch: int = 32, device: str | None = None,
             tag_ckpt: int | None = None, overwrite: bool = False) -> dict:
     """Train, early-stop on dev ranking accuracy, evaluate on test, save results. Returns the meta dict."""
     device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
@@ -160,6 +160,7 @@ def run_one(ckpt: int | None, n: int, seed: int, lr: float, data: Data, *, varia
             dev_preds = predict(model, tok, data.dev, data.candidates, max_len, variant, eval_batch, generate=False)
             dev_acc = accuracy(dev_preds, data.dev, "pred_rank")
             history.append({"step": step, "train_loss": loss_total, "dev_acc": dev_acc})
+            print(f"  [{name}] step {step}  loss {loss_total:.3f}  dev {dev_acc:.3f}", flush=True)
             if dev_acc > best["dev_acc"]:
                 best = {"dev_acc": dev_acc, "step": step}
                 best_state = {k: v.detach().to("cpu", copy=True) for k, v in model.state_dict().items()}
@@ -205,7 +206,7 @@ def main():
     ap.add_argument("--data-dir", type=Path, default=config.DATA_DIR)
     ap.add_argument("--out-dir", type=Path, default=config.RUNS_DIR)
     ap.add_argument("--max-len", type=int, default=2048)
-    ap.add_argument("--micro-batch", type=int, default=16)
+    ap.add_argument("--micro-batch", type=int, default=8)
     ap.add_argument("--overwrite", action="store_true")
     a = ap.parse_args()
     meta = run_one(a.ckpt, a.N, a.seed, a.lr, load_data(a.data_dir), variant=a.variant, model_name=a.model,

@@ -69,7 +69,7 @@ def main():
     ap.add_argument("--all-n", action="store_true", help="e1b: sweep LRs at every N (if E1a found sensitivity)")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--max-len", type=int, default=2048)
-    ap.add_argument("--micro-batch", type=int, default=16)
+    ap.add_argument("--micro-batch", type=int, default=8)
     a = ap.parse_args()
 
     jobs, missing = jobs_for(a.exp, a.reduced, a.all_n)
