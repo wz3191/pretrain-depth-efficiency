@@ -58,6 +58,11 @@ download commands on a login node (compute nodes usually have no internet).
 
 ## Running the experiments
 
+**Current plan (after the pilot).** The pilot showed that one N=1024 run takes ~25 minutes on an A100 and that
+lr 1e-4 fails for the fully pretrained model (3e-5: 99.8 / 90.5 / 80.9% on tasks 1/2/3). The grid was therefore
+reduced to 9 checkpoints, 2 seeds and learning rates {1e-5, 3e-5, 1e-4}, chosen per checkpoint at N=256
+(`--exp lr`); E1a/E1b below describe the original, larger design and are kept for reference.
+
 ### E0: data, checkpoints, pilot
 
 ```bash
@@ -143,8 +148,8 @@ source scripts/slurm/env.sh                 # every new terminal: activates the 
 pde_run python -m pytest -q                 # ~1 minute
 pde_run python scripts/data/check_data.py   # tracker 100% OK, answers single-token
 tmux new -s pde                             # keeps running if the browser tab closes (detach: Ctrl-b d)
-bash scripts/run_all.sh --until pilot       # ~10-15 min; checkpoints are downloaded on first use
-bash scripts/run_all.sh                     # pilot is skipped; E1a -> LR selection -> E1b + E3 -> LR selection -> E2
+bash scripts/run_all.sh --until lr          # LR selection: 9 checkpoints x {1e-5, 3e-5, 1e-4} at N=256 (27 runs)
+bash scripts/run_all.sh --from e2           # E2 main grid (72 runs) + E3 (4 runs); can run on another person's GPU
 ```
 
 `run_all.sh` runs 3 training processes per GPU and chains the stages so the GPU never sits idle. If the session ends

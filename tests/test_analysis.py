@@ -44,7 +44,7 @@ def _fake_runs(data_dir: Path, runs: Path):
                     g = 1 / (1 + np.exp(-(x[c] - mid) / 0.3)) if c else 0.0
                     return 0.17 + 0.75 * g * (0.4 + 0.6 * np.log(n) / np.log(1024))
                 write("full", c, n, s, 1e-4, p)
-            if c in config.E1A_CHECKPOINTS or n == config.LR_SELECT_N:
+            if n == config.LR_SELECT_N:
                 for lr in config.LRS:
                     if lr != 1e-4:
                         write("full", c, n, 0, lr, lambda t: 0.2)
@@ -65,7 +65,7 @@ def test_analysis_scripts(tmp_path):
         assert r.returncode == 0, f"{cmd}\n{r.stdout[-2000:]}\n{r.stderr[-3000:]}"
         assert "missing" not in r.stdout, r.stdout[-2000:]
     lr = json.loads((res / "lr_table.json").read_text())
-    assert lr["mode"] == "per_ckpt" and set(lr["per_ckpt"].values()) == {1e-4}
+    assert lr["mode"] == "per_ckpt" and set(lr["per_ckpt"].values()) == {1e-4}   # fake data: 1e-4 best
     assert len(lr["per_ckpt"]) == len(config.CHECKPOINTS)
     for f in ("a1_t50", "a1_delta", "a1_nstar", "a2_baselines", "a2_groups", "a3_late", "a4_error_types",
               "a4_distance", "test_labels"):

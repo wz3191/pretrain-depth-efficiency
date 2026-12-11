@@ -16,15 +16,17 @@ TOKENS_PER_STEP = 2_097_152                # Pythia: 1024 sequences x 2048 token
 
 TASKS = (1, 2, 3)
 
-# 15 checkpoints: dense early (abrupt early changes), x2 spacing in the middle, 5 points at the end (RQ3)
-CHECKPOINTS = (0, 64, 256, 512, 1000, 2000, 4000, 8000, 16000, 32000,
-               64000, 80000, 100000, 120000, 143000)
-LATE_CHECKPOINTS = (64000, 80000, 100000, 120000, 143000)
-REDUCED_CHECKPOINTS = (0, 256, 1000, 4000, 16000, 64000, 100000, 120000, 143000)
+# 9 checkpoints (reduced from 15 after the pilot measured ~25 min per N=1024 run on an A100):
+# dense early (abrupt early changes), x4 spacing in the middle, 3 points at the end (RQ3)
+CHECKPOINTS = (0, 256, 1000, 2000, 4000, 16000, 64000, 100000, 143000)
+LATE_CHECKPOINTS = (64000, 100000, 143000)
+FULL_CHECKPOINTS = (0, 64, 256, 512, 1000, 2000, 4000, 8000, 16000, 32000,
+                    64000, 80000, 100000, 120000, 143000)       # original plan, kept for reference
+REDUCED_CHECKPOINTS = (0, 1000, 4000, 16000, 64000, 143000)    # emergency fallback
 
 N_VALUES = (16, 64, 256, 1024)             # SFT examples per task, x4 spacing
-SEEDS = (0, 1, 2)
-LRS = (1e-5, 3e-5, 1e-4, 3e-4)
+SEEDS = (0, 1)
+LRS = (1e-5, 3e-5, 1e-4)                  # pilot: 1e-4 fails at step143000, 3e-5 best
 LR_SELECT_N = 256                          # N used to pick the learning rate per checkpoint
 E1A_CHECKPOINTS = (0, 4000, 143000)        # early / middle / late
 E1A_N = (16, 256, 1024)
@@ -48,9 +50,9 @@ MAX_STEPS = 3000
 
 # GPU card assignment: each card gets early, middle and late checkpoints
 CARDS = {
-    1: (0, 256, 2000, 16000, 100000),
-    2: (64, 1000, 8000, 64000, 120000),
-    3: (512, 4000, 32000, 80000, 143000),
+    1: (0, 2000, 64000),
+    2: (256, 4000, 100000),
+    3: (1000, 16000, 143000),
 }
 
 

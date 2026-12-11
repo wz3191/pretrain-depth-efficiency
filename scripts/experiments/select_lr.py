@@ -1,9 +1,8 @@
 """E1: pick learning rates from finished sweeps (seed 0, variant full) and write outputs/lr_table.json.
 
-Rule (guide E1a): for each E1a checkpoint, take the LR chosen at N=256. If, at N=16 and N=1024, that LR's dev
-accuracy is within LR_TOLERANCE (1 point) of the best LR at that N, the choice is "insensitive to N" and every
-checkpoint uses one LR picked at N=256 (mode per_ckpt). Otherwise mode per_ckpt_N: run
-`run_grid.py --exp e1b --all-n` and E2 uses the best LR per (checkpoint, N).
+Rule: every checkpoint uses the LR with the best dev accuracy at N=256 (seed 0). Where sweeps at other N exist
+(e.g. the pilot diagnostics at N=1024), the script reports whether that LR is within LR_TOLERANCE (1 point) of the
+best LR there; this is reported only (time budget), the table always uses one LR per checkpoint.
 
     python scripts/experiments/select_lr.py
 """
@@ -51,7 +50,8 @@ def main():
             sensitive |= flag
             report.append({"ckpt": c, "N": n, "lr@256": chosen, "best_lr": per_ckpt_n[str(c)][str(n)],
                            "dev_gap": round(gap, 4), "sensitive": flag})
-    mode = "per_ckpt_N" if sensitive else "per_ckpt"
+    # one LR per checkpoint (chosen at N=256) is always used; the sensitivity check is reported, not enforced
+    mode = "per_ckpt"
     table = {"mode": mode, "per_ckpt": per_ckpt, "per_ckpt_N": per_ckpt_n, "e1a_report": report}
     config.LR_TABLE.parent.mkdir(parents=True, exist_ok=True)
     config.LR_TABLE.write_text(json.dumps(table, indent=1))
@@ -60,7 +60,8 @@ def main():
     print(pd.DataFrame(report).to_string(index=False) if report else "  (E1a runs not finished yet)")
     print(f"\nmode = {mode}")
     if sensitive:
-        print("Best LR depends on N -> run: python scripts/experiments/run_grid.py --exp e1b --all-n --card K")
+        print("note: at some (checkpoint, N) another LR is > 1 point better on dev; "
+              "report it as a limitation (LR chosen at N=256 only)")
     print("\nLR per checkpoint (chosen at N=256):")
     for c in config.CHECKPOINTS:
         print(f"  step{c:<7d} {per_ckpt.get(str(c), '-')}")
