@@ -36,7 +36,8 @@ scripts/
   data/                   download_babi.sh, prepare_babi.py, download_checkpoints.py, check_data.py   (E0)
   experiments/            run_grid.py (E0-E3 training jobs), select_lr.py (E1)
   analysis/               a1_timing.py, a2_shortcuts.py, a3_late.py, a4_errors.py   (A1-A4, CPU only)
-  slurm/                  env.sh, setup_env.sh, run.sbatch, submit.sh   (NYU HPC job submission)
+  slurm/                  env.sh, setup_env.sh, run.sbatch, submit.sh   (NYU HPC environment / batch jobs)
+  run_all.sh              all GPU stages back to back in one session
 tests/                    unit tests and an end-to-end smoke test on synthetic bAbI data (CPU)
 data/                     bAbI files used by every experiment (see data/README.md)
 outputs/                  everything the scripts write: runs/, tables/, figures/, lr_table.json (see outputs/README.md)
@@ -122,35 +123,35 @@ exact match; `--metric rank` uses candidate-ranking accuracy instead.
 
 Add `--reduced` to every `run_grid.py` call: 9 checkpoints, 2 seeds and 3 learning rates (about 100 runs in total).
 
-## Running on NYU HPC Cloud Bursting (Slurm)
+## Running on NYU HPC Cloud Bursting (one interactive GPU session)
 
-Course account `ds_ga_1011-2026fa`, 300 GPU hours per student; the scripts use one A100 40 GB per job
-(partition `c12m85-a100-1`; change `#SBATCH --partition` in `scripts/slurm/run.sbatch` to `g2-standard-12` for an L4).
-Open a terminal from Open OnDemand (NYU VPN off campus), then:
+Course account `ds_ga_1011-2026fa`, 300 GPU hours per student. Everything (environment, data check, training) is done
+in **one** Open OnDemand GPU session; an instance whose GPU stays idle for ~20 minutes is shut down automatically, so
+start training right after the setup.
+
+Session form: Number of GPUs `1`, Slurm Account `ds_ga_1011-2026fa`, Slurm Partition `c12m85-a100-1`,
+Optional slurm options `--mem=64G`, root directory `home`, Number of hours `10`
+(or partition `c24m170-a100-2` with 2 GPUs and 6 hours).
+
+In a terminal inside the session:
 
 ```bash
-# once
 git clone https://github.com/wz3191/pretrain-depth-efficiency && cd pretrain-depth-efficiency
-ls /share/apps/images                       # pick a CUDA 12 image
-PDE_SIF=/share/apps/images/<image>.sif bash scripts/slurm/setup_env.sh   # conda env inside an overlay
-# add the two export lines it prints to ~/.bashrc, then:
+python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
+#   prints "... True"  -> pip install --user -r requirements.txt     (no container needed)
+#   otherwise          -> PDE_SIF=/share/apps/images/<cuda 12 image>.sif bash scripts/slurm/setup_env.sh
+#                         and export the two lines it prints
 source scripts/slurm/env.sh
-pde_run python -m pytest -q
-pde_run python scripts/data/check_data.py
-pde_run python scripts/data/download_checkpoints.py
-
-# stages (each submits parallel jobs; wait for a stage to finish before the next)
-bash scripts/slurm/submit.sh pilot                      # 1 job
-bash scripts/slurm/submit.sh e1a                        # 3 jobs
-pde_run python scripts/experiments/select_lr.py
-bash scripts/slurm/submit.sh e1b                        # 4 jobs + 1 job for E3
-pde_run python scripts/experiments/select_lr.py
-bash scripts/slurm/submit.sh e2                         # 15 jobs, one per checkpoint
-squeue -u $USER                                         # progress; logs in logs/
+pde_run python -m pytest -q                 # ~1 minute
+pde_run python scripts/data/check_data.py   # tracker 100% OK, answers single-token
+tmux new -s pde                             # keeps running if the browser tab closes (detach: Ctrl-b d)
+bash scripts/run_all.sh --until pilot       # ~10-15 min; checkpoints are downloaded on first use
+bash scripts/run_all.sh                     # pilot is skipped; E1a -> LR selection -> E1b + E3 -> LR selection -> E2
 ```
 
-Re-submitting a stage is safe: finished runs are skipped. Instances with low GPU use for 20 minutes are shut down
-automatically, so do not keep idle interactive GPU sessions open.
+`run_all.sh` runs 3 training processes per GPU and chains the stages so the GPU never sits idle. If the session ends
+early, open a new one and run `bash scripts/run_all.sh` again: finished runs are skipped.
+Batch jobs are also possible: `scripts/slurm/run.sbatch` and `scripts/slurm/submit.sh`.
 
 ## Shared training settings (`src/pde/config.py`)
 
