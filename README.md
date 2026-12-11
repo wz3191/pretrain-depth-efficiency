@@ -60,7 +60,7 @@ download commands on a login node (compute nodes usually have no internet).
 
 **Current plan (after the pilot).** The pilot showed that one N=1024 run takes ~25 minutes on an A100 and that
 lr 1e-4 fails for the fully pretrained model (3e-5: 99.8 / 90.5 / 80.9% on tasks 1/2/3). The grid was therefore
-reduced to 9 checkpoints, 2 seeds and learning rates {1e-5, 3e-5, 1e-4}, chosen per checkpoint at N=256
+reduced to 9 checkpoints and learning rates {1e-5, 3e-5, 1e-4}, chosen per checkpoint at N=256 (3 seeds kept). E1a checks that choice at N=16 and N=1024 on step0/4000/143000; if it is more than 1 dev point off anywhere, the fallback E1b picks the learning rate per (checkpoint, N) for every checkpoint. `run_all.sh --until lr` does all of this
 (`--exp lr`); E1a/E1b below describe the original, larger design and are kept for reference.
 
 ### E0: data, checkpoints, pilot
@@ -85,7 +85,7 @@ python scripts/experiments/run_grid.py --exp e1b --card K   # the other 12 check
 python scripts/experiments/select_lr.py                      # run again to complete the table
 ```
 
-Each checkpoint gets the same budget: 4 learning rates {1e-5, 3e-5, 1e-4, 3e-4}, chosen by dev accuracy at N=256,
+Each checkpoint gets the same budget: 3 learning rates {1e-5, 3e-5, 1e-4}, chosen by dev accuracy at N=256,
 seed 0 (per-checkpoint tuning follows Springer et al., 2025). E1a checks that this choice is also within one
 accuracy point of the best learning rate at N=16 and N=1024. If it is not, `select_lr.py` switches to one learning
 rate per (checkpoint, N); then run `run_grid.py --exp e1b --all-n`.
@@ -99,7 +99,7 @@ python scripts/experiments/run_grid.py --exp e3 --card 2    # step0 / step143000
 ### E2: main grid
 
 ```bash
-python scripts/experiments/run_grid.py --exp e2 --card K    # 5 checkpoints x 4 N x 3 seeds = 60 runs per card
+python scripts/experiments/run_grid.py --exp e2 --card K    # 3 checkpoints x 4 N x 3 seeds = 36 runs per card
 ```
 
 A checkpoint's E2 runs can start as soon as its learning rate is chosen: re-run `select_lr.py` and then the command

@@ -3,11 +3,11 @@
 
     python scripts/experiments/run_grid.py --exp pilot                 # E0: step0 + step143000, N=1024, seed 0, lr 1e-4
     python scripts/experiments/run_grid.py --exp lr                    # E1 (current plan): 9 ckpts x 3 LRs at N=256 (27 runs)
-    python scripts/experiments/run_grid.py --exp e1a --card 1          # E1a: 3 ckpts x N{16,256,1024} x 4 LRs (36 runs)
+    python scripts/experiments/run_grid.py --exp e1a                   # E1a: 3 ckpts x N{16,256,1024} x 3 LRs (27 runs, 9 shared with lr)
     python scripts/experiments/select_lr.py                            # decide (after E1a), again after E1b
-    python scripts/experiments/run_grid.py --exp e1b --card 1          # E1b: other 12 ckpts x 4 LRs at N=256 (48 runs)
-    python scripts/experiments/run_grid.py --exp e3  --card 2          # E3: question removed, step0/143000, N=1024 (6 runs)
-    python scripts/experiments/run_grid.py --exp e2  --card 1          # E2: main grid for this card's 5 checkpoints
+    python scripts/experiments/run_grid.py --exp e1b --all-n           # E1b fallback: every ckpt x every N x 3 LRs (only if E1a fails)
+    python scripts/experiments/run_grid.py --exp e3                    # E3: question removed, step0/143000, N=1024, 3 seeds (6 runs)
+    python scripts/experiments/run_grid.py --exp e2                    # E2: 9 ckpts x 4 N x 3 seeds (108 runs)
     add --dry-run to list the jobs; --reduced for the emergency plan (6 checkpoints)
 
 Splitting the work across GPUs / Slurm jobs (combine freely; all filters are applied in this order):

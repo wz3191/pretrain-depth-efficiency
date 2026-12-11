@@ -113,8 +113,8 @@ def test_job_counts(tmp_path, monkeypatch):
              "per_ckpt_N": {"0": {"1024": 3e-4}, "143000": {"1024": 1e-4}}}
     monkeypatch.setattr(lrtable, "load", lambda *a, **k: table)
     assert len(run_grid.jobs_for("lr", False, False)[0]) == 27            # 9 ckpts x 3 LRs at N=256
-    assert len(run_grid.jobs_for("e2", False, False)[0]) == 72            # 9 ckpts x 4 N x 2 seeds
-    assert len(run_grid.jobs_for("e3", False, False)[0]) == 4             # 2 ckpts x 2 seeds
+    assert len(run_grid.jobs_for("e2", False, False)[0]) == 108           # 9 ckpts x 4 N x 3 seeds
+    assert len(run_grid.jobs_for("e3", False, False)[0]) == 6             # 2 ckpts x 3 seeds
     jobs = run_grid.jobs_for("e2", False, False)[0]
-    assert sum(j[1] in config.CARDS[1] for j in jobs) == 24
+    assert sum(j[1] in config.CARDS[1] for j in jobs) == 36
     assert sorted(c for cs in config.CARDS.values() for c in cs) == sorted(config.CHECKPOINTS)

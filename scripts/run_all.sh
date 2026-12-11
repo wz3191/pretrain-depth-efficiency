@@ -2,9 +2,11 @@
 # Run the GPU stages back to back inside ONE interactive GPU session, so the GPU is never idle between stages
 # (Cloud Bursting shuts down instances whose GPU stays idle for ~20 minutes).
 #
-#   bash scripts/run_all.sh --until lr         # LR selection: 9 checkpoints x 3 LRs at N=256 (27 runs) + select_lr.py
-#   bash scripts/run_all.sh --from check       # E1a: is the N=256 LR choice also (near-)best at N=16 and N=1024?
-#   bash scripts/run_all.sh --from e2          # main grid E2 (+ E3 alongside); needs outputs/lr_table.json (git pull)
+#   bash scripts/run_all.sh --until lr         # learning rates: E1 (9 ckpts x 3 LRs at N=256) + E1a check
+#                                              #   (+ E1b fallback if the check fails) -> outputs/lr_table.json
+#   bash scripts/run_all.sh --from e2          # main grid E2 (+ E3 alongside); needs the final outputs/lr_table.json
+#   bash scripts/run_all.sh --from e2 --ckpt "16000 64000 100000 143000"   # only these checkpoints (split E2
+#                                              #   over two machines: the other machine runs the other checkpoints)
 #   bash scripts/run_all.sh                    # both
 #   bash scripts/run_all.sh --workers 2        # processes per GPU (default 3; a 160M model is small)
 #   bash scripts/run_all.sh --reduced          # emergency plan (6 checkpoints)
@@ -23,6 +25,7 @@ while [ $# -gt 0 ]; do
     --from) FROM="$2"; shift 2 ;;
     --workers) WORKERS="$2"; shift 2 ;;
     --reduced) EXTRA+=(--reduced); shift ;;
+    --ckpt) read -r -a CK <<< "$2"; EXTRA+=(--ckpt "${CK[@]}"); shift 2 ;;
     --dry-run) DRY=1; EXTRA+=(--dry-run); shift ;;
     *) echo "unknown option $1"; exit 1 ;;
   esac
@@ -55,19 +58,22 @@ select_lr() {
   pde_run python scripts/experiments/select_lr.py | tee -a logs/select_lr.log
 }
 
-# LR robustness check (E1a): does the LR chosen at N=256 stay (near-)best at N=16 and N=1024?
-# 3 checkpoints (0, 4000, 143000) x N {16, 256, 1024} x 3 LRs; runs already done are skipped
-if [ "$FROM" = check ]; then
+lr_mode() { python3 -c 'import json;print(json.load(open("outputs/lr_table.json"))["mode"])' 2>/dev/null || echo none; }
+
+# learning rates (must be final before E2 starts):
+#   E1   every checkpoint x 3 LRs at N=256
+#   E1a  check on step0/4000/143000: full LR grid also at N=16 and N=1024
+#   E1b  fallback, only if E1a finds the N=256 choice > 1 dev point worse somewhere: LR grid at every (checkpoint, N)
+if [ "$FROM" != e2 ]; then
+  [ "$FROM" = check ] || run_stage lr --exp lr
   run_stage e1a --exp e1a
   select_lr
-  echo "$(date '+%F %T')  E1a check done: see the 'E1a check' table in logs/select_lr.log"
-  exit 0
-fi
-
-# current plan (after the pilot): LR selection on all checkpoints at N=256, then E2 (+ E3 alongside)
-if [ "$FROM" != e2 ]; then
-  run_stage lr --exp lr
-  select_lr
+  if [ "$DRY" -eq 0 ] && [ "$(lr_mode)" = per_ckpt_N ]; then
+    echo "$(date '+%F %T')  E1a: best LR depends on N -> E1b fallback (LR per checkpoint and N)"
+    run_stage e1b --exp e1b --all-n
+    select_lr
+  fi
+  echo "$(date '+%F %T')  learning rates final (mode: $(lr_mode)); push outputs/lr_table.json"
   [ "$UNTIL" = lr ] && exit 0
 fi
 

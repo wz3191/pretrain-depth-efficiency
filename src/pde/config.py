@@ -25,7 +25,7 @@ FULL_CHECKPOINTS = (0, 64, 256, 512, 1000, 2000, 4000, 8000, 16000, 32000,
 REDUCED_CHECKPOINTS = (0, 1000, 4000, 16000, 64000, 143000)    # emergency fallback
 
 N_VALUES = (16, 64, 256, 1024)             # SFT examples per task, x4 spacing
-SEEDS = (0, 1)
+SEEDS = (0, 1, 2)
 LRS = (1e-5, 3e-5, 1e-4)                  # pilot: 1e-4 fails at step143000, 3e-5 best
 LR_SELECT_N = 256                          # N used to pick the learning rate per checkpoint
 E1A_CHECKPOINTS = (0, 4000, 143000)        # early / middle / late
