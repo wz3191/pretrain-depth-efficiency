@@ -3,6 +3,8 @@
 # (Cloud Bursting shuts down instances whose GPU stays idle for ~20 minutes).
 #
 #   bash scripts/run_all.sh --until pilot      # pilot only (~10-15 min), then inspect the results
+#   bash scripts/run_all.sh --until e1b        # learning-rate part only: pilot, E1a, E1b + E3 (writes lr_table.json)
+#   bash scripts/run_all.sh --from e2          # main grid only (needs outputs/lr_table.json, e.g. from git pull)
 #   bash scripts/run_all.sh                    # everything: pilot -> E1a -> select LR -> E1b + E3 -> select LR -> E2
 #   bash scripts/run_all.sh --workers 2        # processes per GPU (default 3; a 160M model is small)
 #   bash scripts/run_all.sh --reduced          # reduced plan (9 checkpoints, 2 seeds, 3 learning rates)
@@ -14,10 +16,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/slurm/env.sh
 
-UNTIL=e2; WORKERS=3; EXTRA=(); DRY=0
+UNTIL=e2; FROM=pilot; WORKERS=3; EXTRA=(); DRY=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --until) UNTIL="$2"; shift 2 ;;
+    --from) FROM="$2"; shift 2 ;;
     --workers) WORKERS="$2"; shift 2 ;;
     --reduced) EXTRA+=(--reduced); shift ;;
     --dry-run) DRY=1; EXTRA+=(--dry-run); shift ;;
@@ -51,6 +54,13 @@ select_lr() {
   [ "$DRY" -eq 1 ] && { echo "(dry run: would run select_lr.py)"; return; }
   pde_run python scripts/experiments/select_lr.py | tee -a logs/select_lr.log
 }
+
+if [ "$FROM" = e2 ]; then
+  [ -f outputs/lr_table.json ] || { echo "outputs/lr_table.json missing: git pull (or run the E1 stages first)"; exit 1; }
+  run_stage e2 --exp e2
+  echo "$(date '+%F %T')  E2 done; next: zip outputs/runs and share it, then the analysis scripts (CPU)"
+  exit 0
+fi
 
 run_stage pilot --exp pilot
 [ "$UNTIL" = pilot ] && exit 0
