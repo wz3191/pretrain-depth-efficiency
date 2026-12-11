@@ -1,25 +1,14 @@
 #!/usr/bin/env bash
-# Submit one stage of the experiment plan as several parallel GPU jobs. Run from the repository root.
-#   bash scripts/slurm/submit.sh pilot   # 1 job : 2 runs
-#   bash scripts/slurm/submit.sh e1a     # 3 jobs: 36 runs   -> then: python scripts/experiments/select_lr.py
-#   bash scripts/slurm/submit.sh e1b     # 4 jobs: 48 runs + 1 job for E3 (6 runs)
-#                                        #          -> then: python scripts/experiments/select_lr.py
-#   bash scripts/slurm/submit.sh e2      # 15 jobs: one per checkpoint, 12 runs each
-# Extra arguments are passed on, e.g.  bash scripts/slurm/submit.sh e2 --reduced
+# Batch alternative to scripts/run_all.sh (the interactive workflow in the README is the one we use).
+# Submits one Slurm job per part of config.PARTS; each job runs run_all.sh for its checkpoints.
+#   bash scripts/slurm/submit.sh 2      # 2 jobs (2 GPUs)
+#   bash scripts/slurm/submit.sh 3      # 3 jobs (3 GPUs)
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 mkdir -p logs
-stage="$1"; shift || true
-S=scripts/slurm/run.sbatch
-case "$stage" in
-  pilot) sbatch -J pilot --time=01:00:00 "$S" --exp pilot "$@" ;;
-  e1a)   for i in 1 2 3; do sbatch -J "e1a_$i" "$S" --exp e1a --shard "$i" --num-shards 3 "$@"; done ;;
-  e1b)   for i in 1 2 3 4; do sbatch -J "e1b_$i" "$S" --exp e1b --shard "$i" --num-shards 4 "$@"; done
-         sbatch -J e3 --time=01:30:00 "$S" --exp e3 "$@" ;;
-  e3)    sbatch -J e3 --time=01:30:00 "$S" --exp e3 "$@" ;;
-  e2)    for c in 0 64 256 512 1000 2000 4000 8000 16000 32000 64000 80000 100000 120000 143000; do   # = config.CHECKPOINTS
-           sbatch -J "e2_step$c" "$S" --exp e2 --ckpt "$c" "$@"
-         done ;;
-  *) echo "usage: bash scripts/slurm/submit.sh {pilot|e1a|e1b|e3|e2} [extra run_grid args]"; exit 1 ;;
-esac
+M="${1:?usage: bash scripts/slurm/submit.sh {2|3}}"
+for i in $(seq 1 "$M"); do
+  ck=$(python3 -c "import sys; sys.path.insert(0,'src'); from pde import config; print(*config.PARTS[$M][$i])")
+  sbatch -J "pde_part$i" scripts/slurm/run.sbatch --ckpt "$ck"
+done
 squeue -u "$USER"

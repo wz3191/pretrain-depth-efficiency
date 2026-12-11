@@ -1,4 +1,8 @@
-"""Learning-rate table written by scripts/experiments/select_lr.py and read by scripts/experiments/run_grid.py."""
+"""Learning-rate table written by scripts/experiments/select_lr.py and read by run_grid.py and the analyses.
+
+Format: {"lr": {"<ckpt>": {"<N>": lr}}, "lr_noq": {...same for E3...}, "pending": [...], "capped": [...]}. Only cells whose choice is final
+(best LR strictly inside the tried range, or at the end of config.LR_LADDER) are in "lr".
+"""
 from __future__ import annotations
 
 import json
@@ -11,18 +15,9 @@ def load(path: Path = config.LR_TABLE) -> dict | None:
     return json.loads(path.read_text()) if path.exists() else None
 
 
-def lr_for(table: dict, ckpt: int, n: int) -> float | None:
-    """Per-checkpoint LR (chosen at N=256), unless E1a found sensitivity to N (mode per_ckpt_N)."""
+def lr_for(table: dict | None, ckpt: int, n: int, variant: str = "full") -> float | None:
+    """Final learning rate of the (checkpoint, N) cell, or None if it is not chosen yet."""
     if table is None:
         return None
-    by_n = table.get("per_ckpt_N", {}).get(str(ckpt), {})
-    if table.get("mode") == "per_ckpt_N":
-        return by_n.get(str(n))
-    return table.get("per_ckpt", {}).get(str(ckpt))
-
-
-def best_at(table: dict, ckpt: int, n: int) -> float | None:
-    """Best LR measured at exactly (ckpt, N), if that sweep exists (used by E3 at N=1024)."""
-    if table is None:
-        return None
-    return table.get("per_ckpt_N", {}).get(str(ckpt), {}).get(str(n))
+    key = "lr" if variant == "full" else f"lr_{variant}"
+    return table.get(key, {}).get(str(ckpt), {}).get(str(n))

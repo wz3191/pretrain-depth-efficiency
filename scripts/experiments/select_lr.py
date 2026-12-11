@@ -1,17 +1,16 @@
-"""E1: pick learning rates from finished sweeps (seed 0, variant full) and write outputs/lr_table.json.
+"""Pick the learning rate of every (checkpoint, N) cell from its seed-0 runs and write outputs/lr_table.json.
 
-Rule: every checkpoint uses the LR with the best dev accuracy at N=256 (seed 0), mode per_ckpt.
-E1a check: on the E1A checkpoints (step0, step4000, step143000) the full LR grid is also run at N=16 and N=1024.
-If, at every such (checkpoint, N), the LR chosen at N=256 is within LR_TOLERANCE (1 point of dev accuracy) of the
-best LR there, the choice is insensitive to N and the per-checkpoint table is kept. Otherwise (fallback) the mode
-becomes per_ckpt_N for ALL checkpoints: E1b sweeps the LR grid at every N (run_grid.py --exp e1b --all-n) and E2
-uses the best LR per (checkpoint, N).
+Rule: each cell uses the LR with the best dev accuracy (seed 0, full prompt). Every cell gets the same candidates
+(config.LRS). If the best LR is the smallest or the largest one tried, the choice is not final: the next value on
+config.LR_LADDER is added for that cell ("pending", run by `run_grid.py --exp lr`), until the best LR lies inside the
+tried range or the ladder ends. Ties go to the smaller LR. Runs that hit MAX_STEPS are listed as "capped".
+The question-removed baseline (E3, variant noq) is tuned the same way, so it is not handicapped by a borrowed LR.
 
     python scripts/experiments/select_lr.py
 """
 import json
+import os
 import sys
-from collections import defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
@@ -19,65 +18,76 @@ import pandas as pd  # noqa: E402
 
 from pde import config  # noqa: E402
 
+LADDER = list(config.LR_LADDER)
+
+
+def next_lr(tried: list[float], best: float) -> float | None:
+    """The LR to add if `best` is at the edge of `tried`; None if the choice is final."""
+    lo, hi = min(tried), max(tried)
+    i = min(range(len(LADDER)), key=lambda k: abs(LADDER[k] - best))
+    if len(tried) > 1 and lo < best < hi:
+        return None
+    if best == hi and i + 1 < len(LADDER) and LADDER[i + 1] not in tried:
+        return LADDER[i + 1]
+    if best == lo and i > 0 and LADDER[i - 1] not in tried:
+        return LADDER[i - 1]
+    return None
+
 
 def main():
     rows = []
-    for p in config.RUNS_DIR.glob("full_*_s0_*.meta.json"):
+    for p in [*config.RUNS_DIR.glob("full_*_s0_*.meta.json"), *config.RUNS_DIR.glob("noq_*_s0_*.meta.json")]:
         m = json.loads(p.read_text())
-        rows.append({"ckpt": m["ckpt"], "N": m["N"], "lr": m["lr"], "dev_acc": m["dev_acc"]})
+        rows.append({"variant": p.name.split("_")[0], "ckpt": m["ckpt"], "N": m["N"], "lr": float(m["lr"]), "dev_acc": m["dev_acc"],
+                     "best_step": m.get("best_step"), "stopped_step": m.get("stopped_step"),
+                     "max_steps": m.get("max_steps", 3000),          # runs made before max_steps was stored: 3000
+                     **{f"test_t{t}": m.get("test_acc", {}).get(f"task{t}_gen") for t in config.TASKS}})
     if not rows:
         sys.exit("no seed-0 runs found in outputs/runs")
-    df = pd.DataFrame(rows)
-    # keep only (ckpt, N) cells that were swept (>= 3 learning rates); E2 seed-0 runs use one LR and are skipped
-    full = df.groupby(["ckpt", "N"]).filter(lambda g: g["lr"].nunique() >= 3)
+    df = pd.DataFrame(rows).sort_values(["variant", "ckpt", "N", "lr"]).reset_index(drop=True)
 
-    best = full.loc[full.groupby(["ckpt", "N"])["dev_acc"].idxmax()]
-    per_ckpt_n = defaultdict(dict)
-    for r in best.itertuples():
-        per_ckpt_n[str(int(r.ckpt))][str(int(r.N))] = float(r.lr)
-    per_ckpt = {c: v[str(config.LR_SELECT_N)] for c, v in per_ckpt_n.items() if str(config.LR_SELECT_N) in v}
-
-    report, sensitive = [], False
-    for c in config.E1A_CHECKPOINTS:
-        if str(c) not in per_ckpt:
+    lr, lr_noq, pending, incomplete = {}, {}, [], []
+    for (v, c, n), g in df.groupby(["variant", "ckpt", "N"]):
+        out = lr if v == "full" else lr_noq
+        tried = sorted(g.lr.unique())
+        missing = [x for x in config.LRS if not any(abs(x - t) < 1e-12 for t in tried)]
+        if missing:
+            incomplete.append({"variant": v, "ckpt": int(c), "N": int(n), "missing_lrs": missing})
             continue
-        chosen = per_ckpt[str(c)]
-        for n in config.E1A_N:
-            g = full[(full.ckpt == c) & (full.N == n)]
-            if g.empty:
-                continue
-            best_acc = g.dev_acc.max()
-            chosen_acc = g[g.lr == chosen].dev_acc.max()
-            gap = float(best_acc - chosen_acc)
-            flag = bool(gap > config.LR_TOLERANCE)
-            sensitive |= flag
-            report.append({"ckpt": c, "N": n, "lr@256": chosen, "best_lr": per_ckpt_n[str(c)][str(n)],
-                           "dev_gap": round(gap, 4), "sensitive": flag})
-    mode = "per_ckpt_N" if sensitive else "per_ckpt"
-    if mode == "per_ckpt_N":
-        need = [f"step{c} N={n}" for c in config.CHECKPOINTS for n in config.N_VALUES
-                if str(n) not in per_ckpt_n.get(str(c), {})]
-    else:
-        need = []
-    table = {"mode": mode, "e1a_done": all(any(r["ckpt"] == c and r["N"] == n for r in report)
-                                           for c in config.E1A_CHECKPOINTS for n in config.E1A_N),
-             "missing": need, "per_ckpt": per_ckpt, "per_ckpt_N": per_ckpt_n, "e1a_report": report}
-    config.LR_TABLE.parent.mkdir(parents=True, exist_ok=True)
-    config.LR_TABLE.write_text(json.dumps(table, indent=1))
+        best = float(g.loc[g.dev_acc.idxmax(), "lr"])        # rows sorted by lr: ties go to the smaller LR
+        nxt = next_lr(tried, best)
+        if nxt is None:
+            out.setdefault(str(int(c)), {})[str(int(n))] = best
+        else:
+            pending.append({"variant": v, "ckpt": int(c), "N": int(n), "best_lr": best, "add_lr": nxt})
+    capped = df[df.stopped_step.fillna(0) >= df.max_steps][["variant", "ckpt", "N", "lr"]].to_dict("records")
 
-    print("E1a check:")
-    print(pd.DataFrame(report).to_string(index=False) if report else "  (E1a runs not finished yet)")
-    print(f"\nmode = {mode}")
-    if sensitive:
-        print("Best LR depends on N (gap > 1 point) -> fallback: LR per (checkpoint, N) for every checkpoint.")
-        print(f"still to sweep: {len(need)} (checkpoint, N) cells -> run_all.sh runs E1b (--exp e1b --all-n)")
-    print("\nLR per checkpoint (chosen at N=256):")
-    for c in config.CHECKPOINTS:
-        print(f"  step{c:<7d} {per_ckpt.get(str(c), '-')}")
+    table = {"lr": lr, "lr_noq": lr_noq, "pending": pending, "incomplete": incomplete, "capped": capped}
+    config.LR_TABLE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = config.LR_TABLE.with_suffix(f".tmp{os.getpid()}")       # atomic: several sessions may share the folder
+    tmp.write_text(json.dumps(table, indent=1))
+    os.replace(tmp, config.LR_TABLE)
+
+    grid = pd.DataFrame([{"ckpt": int(c), **{f"N={n}": f"{v[str(n)]:g}" if str(n) in v else "-" for n in config.N_VALUES}}
+                         for c, v in sorted(lr.items(), key=lambda kv: int(kv[0]))])
+    print("chosen LR per (checkpoint, N):")
+    print(grid.to_string(index=False) if len(grid) else "  (none final yet)")
+    if lr_noq:
+        print("E3 (question removed), chosen LR:", {f"step{c} N={n}": f"{x:g}" for c, by in lr_noq.items()
+                                                   for n, x in by.items()})
+    if pending:
+        print(f"\n{len(pending)} cell(s) with the best LR at the edge of the tried range -> extra LR to run:")
+        print(pd.DataFrame(pending).to_string(index=False))
+    if incomplete:
+        print(f"\n{len(incomplete)} cell(s) still missing some of the base LRs {config.LRS}")
+    if capped:
+        print(f"\nWARNING: {len(capped)} run(s) stopped at their step limit, not by early stopping:", capped)
     print(f"\nwrote {config.LR_TABLE}")
     tab = config.TABLES_DIR / "lr_sweep.csv"
     tab.parent.mkdir(parents=True, exist_ok=True)
-    df.sort_values(["ckpt", "N", "lr"]).to_csv(tab, index=False)
+    tmp = tab.with_suffix(f".tmp{os.getpid()}")
+    df.to_csv(tmp, index=False)
+    os.replace(tmp, tab)
 
 
 if __name__ == "__main__":

@@ -109,12 +109,24 @@ def test_run_one_end_to_end(tiny, tmp_path):
 def test_job_counts(tmp_path, monkeypatch):
     import run_grid
     from pde import lrtable
-    table = {"mode": "per_ckpt", "per_ckpt": {str(c): 1e-4 for c in config.CHECKPOINTS},
-             "per_ckpt_N": {"0": {"1024": 3e-4}, "143000": {"1024": 1e-4}}}
+    lr = {str(c): {str(n): 3e-5 for n in config.N_VALUES} for c in config.CHECKPOINTS}
+    del lr["0"]["16"]                                                       # a cell that is not final yet
+    table = {"lr": lr, "lr_noq": {"0": {"1024": 1e-4}, "143000": {"1024": 3e-5}},
+             "pending": [{"variant": "full", "ckpt": 0, "N": 16, "best_lr": 1e-4, "add_lr": 3e-4}], "incomplete": []}
     monkeypatch.setattr(lrtable, "load", lambda *a, **k: table)
-    assert len(run_grid.jobs_for("lr", False, False)[0]) == 27            # 9 ckpts x 3 LRs at N=256
-    assert len(run_grid.jobs_for("e2", False, False)[0]) == 108           # 9 ckpts x 4 N x 3 seeds
-    assert len(run_grid.jobs_for("e3", False, False)[0]) == 6             # 2 ckpts x 3 seeds
-    jobs = run_grid.jobs_for("e2", False, False)[0]
-    assert sum(j[1] in config.CARDS[1] for j in jobs) == 36
-    assert sorted(c for cs in config.CARDS.values() for c in cs) == sorted(config.CHECKPOINTS)
+    assert len(run_grid.jobs_for("lr", False)[0]) == 108 + 6 + 1            # 9 ckpts x 4 N x 3 LRs + E3 sweep + 1 extra
+    jobs, missing = run_grid.jobs_for("e2", False)
+    assert len(jobs) == 35 * 2 and missing == ["step0 N=16"]                # seeds 1-2 per final cell
+    assert {j[3] for j in jobs} == {1, 2}                                   # seed 0 is the E1 sweep run
+    assert len(run_grid.jobs_for("e3", False)[0]) == 4                      # 2 ckpts x seeds 1-2
+    for parts in config.PARTS.values():                                     # every split covers each ckpt once
+        assert sorted(c for cs in parts.values() for c in cs) == sorted(config.CHECKPOINTS)
+
+
+def test_next_lr():
+    from select_lr import next_lr
+    assert next_lr([1e-5, 3e-5, 1e-4], 3e-5) is None                         # inside: final
+    assert next_lr([1e-5, 3e-5, 1e-4], 1e-4) == 3e-4                         # top edge: go up
+    assert next_lr([1e-5, 3e-5, 1e-4], 1e-5) == 3e-6                         # bottom edge: go down
+    assert next_lr([1e-5, 3e-5, 1e-4, 3e-4], 1e-4) is None                   # now inside
+    assert next_lr([1e-5, 3e-5, 1e-4, 3e-4, 1e-3], 1e-3) is None             # end of ladder: final
