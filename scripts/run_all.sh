@@ -19,7 +19,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/slurm/env.sh
 
-UNTIL=e2; FROM=lr; WORKERS=""; EXTRA=(); DRY=0; CKPTS=""; NS=""
+UNTIL=e2; FROM=lr; WORKERS=""; EXTRA=(); DRY=0; CKPTS=""; NS=""; VARIANT=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --until) UNTIL="$2"; shift 2 ;;
@@ -28,13 +28,20 @@ while [ $# -gt 0 ]; do
     --reduced) EXTRA+=(--reduced); shift ;;
     --ckpt) CKPTS="$2"; read -r -a CK <<< "$2"; EXTRA+=(--ckpt "${CK[@]}"); shift 2 ;;
     --N) NS="$2"; read -r -a NN <<< "$2"; EXTRA+=(--N "${NN[@]}"); shift 2 ;;
+    --variant) VARIANT="$2"; EXTRA+=(--variant "$2"); shift 2 ;;
     --dry-run) DRY=1; EXTRA+=(--dry-run); shift ;;
     *) echo "unknown option $1"; exit 1 ;;
   esac
 done
 
-NGPU=$(nvidia-smi -L 2>/dev/null | wc -l || true)
-[ "${NGPU:-0}" -ge 1 ] || NGPU=1
+# GPUs this job may use: the ones Slurm assigned (CUDA_VISIBLE_DEVICES), else every GPU nvidia-smi lists
+if [ -n "${CUDA_VISIBLE_DEVICES:-}" ]; then
+  read -r -a GPUS <<< "${CUDA_VISIBLE_DEVICES//,/ }"
+else
+  read -r -a GPUS <<< "$(nvidia-smi --query-gpu=index --format=csv,noheader 2>/dev/null | tr '\n' ' ')"
+fi
+[ "${#GPUS[@]}" -ge 1 ] || GPUS=(0)
+NGPU=${#GPUS[@]}
 if [ -z "$WORKERS" ]; then          # ~8 GB per process: 3 on a 40 GB GPU (A100), 2 on a 24 GB GPU (L4)
   MEM=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2>/dev/null | sort -n | head -1 || true)
   MEM=${MEM:-40000}
@@ -42,10 +49,10 @@ if [ -z "$WORKERS" ]; then          # ~8 GB per process: 3 on a 40 GB GPU (A100)
 fi
 TOTAL=$((NGPU * WORKERS))
 # each job logs into its own folder, so jobs sharing one project folder do not overwrite each other
-TAG="${CKPTS:+ckpt_${CKPTS// /_}}${NS:+_N_${NS// /_}}"
+TAG="${CKPTS:+ckpt_${CKPTS// /_}}${NS:+_N_${NS// /_}}${VARIANT:+_$VARIANT}"
 LOG="logs/${TAG:-all}"
 mkdir -p "$LOG"
-echo "$(date '+%F %T')  GPUs: $NGPU, processes: $TOTAL, options: ${EXTRA[*]:-none}, logs: $LOG"
+echo "$(date '+%F %T')  GPUs: ${GPUS[*]}, processes: $TOTAL, options: ${EXTRA[*]:-none}, logs: $LOG"
 
 # run_stage NAME [run_grid args...]: TOTAL parallel shards spread over the GPUs; fails if any shard fails
 run_stage() {
@@ -53,7 +60,7 @@ run_stage() {
   echo "$(date '+%F %T')  == $name =="
   local pids=() i
   for i in $(seq 1 "$TOTAL"); do
-    CUDA_VISIBLE_DEVICES=$(( (i - 1) % NGPU )) pde_run python scripts/experiments/run_grid.py "$@" \
+    CUDA_VISIBLE_DEVICES=${GPUS[$(( (i - 1) % NGPU ))]} pde_run python scripts/experiments/run_grid.py "$@" \
       --shard "$i" --num-shards "$TOTAL" "${EXTRA[@]}" > "$LOG/${name}_${i}.log" 2>&1 &
     pids+=($!)
   done
@@ -70,12 +77,14 @@ select_lr() {
 
 # cells of THIS job's checkpoints / N (or all) that still have no final LR
 n_pending() {
-  CKPTS="$CKPTS" NS="$NS" pde_run python -c '
+  CKPTS="$CKPTS" NS="$NS" VARIANT="$VARIANT" pde_run python -c '
 import json, os
 t = json.load(open("outputs/lr_table.json"))
 ck = {int(c) for c in os.environ["CKPTS"].split()}
 ns = {int(n) for n in os.environ["NS"].split()}
-print(sum(1 for x in t["pending"] + t["incomplete"] if (not ck or x["ckpt"] in ck) and (not ns or x["N"] in ns)))'
+v = os.environ["VARIANT"]
+print(sum(1 for x in t["pending"] + t["incomplete"]
+          if (not ck or x["ckpt"] in ck) and (not ns or x["N"] in ns) and (not v or x.get("variant", "full") == v)))'
 }
 
 # 1-2: LR sweep, then extra rounds for cells whose best LR is at the edge
@@ -95,7 +104,7 @@ echo "$(date '+%F %T')  learning rates final for these checkpoints"
 fi
 
 # 3: E2 (seeds 1-2; seed 0 is the E1 run) with E3 alongside on GPU 0
-CUDA_VISIBLE_DEVICES=0 pde_run python scripts/experiments/run_grid.py --exp e3 --strict "${EXTRA[@]}" > "$LOG/e3.log" 2>&1 &
+CUDA_VISIBLE_DEVICES=${GPUS[0]} pde_run python scripts/experiments/run_grid.py --exp e3 --strict "${EXTRA[@]}" > "$LOG/e3.log" 2>&1 &
 E3PID=$!
 run_stage e2 --exp e2 --strict
 wait "$E3PID" || { echo "!! e3 failed, see $LOG/e3.log"; exit 1; }

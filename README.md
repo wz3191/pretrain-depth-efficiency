@@ -82,19 +82,23 @@ candidates (per-checkpoint tuning as in Springer et al., 2025, here also per N).
 largest one tried, the next value on the ladder 1e-6, 3e-6, 1e-5, 3e-5, 1e-4, 3e-4, 1e-3 is added for that cell and
 the choice repeats, so no cell is limited by the edge of the grid. Ties go to the smaller LR.
 
-**One Slurm job per (checkpoint, N) cell.** Cells are independent, so `scripts/slurm/submit.sh` submits 36 jobs;
-each runs `scripts/run_all.sh --ckpt C --N N`: LR sweep (+ edge LRs) -> seeds 1 and 2 at the chosen LR (+ E3 in the
-N=1024 cells of step0 and step143000). Jobs start on whichever partition has a free GPU (A100 or L4; 3 or 2
-processes per GPU, chosen from the GPU memory). All jobs write to the same `outputs/runs/`; file names never clash.
+**Slurm jobs.** `scripts/slurm/submit.sh` splits each stage into independent jobs that may start on any free
+A100 or L4 (3 or 2 processes per GPU, chosen from the GPU memory); all jobs write to the same `outputs/runs/`.
 
 ```bash
 python scripts/data/download_checkpoints.py      # once, on a node with internet: all 9 checkpoints into HF_HOME
-bash scripts/slurm/submit.sh                     # 36 jobs: E1 + E2 + E3
-squeue -u $USER                                  # progress; logs in logs/c<ckpt>_N<N>_<jobid>.out and logs/ckpt_*/
-pde_run python scripts/experiments/select_lr.py  # at the end: the full learning-rate table (also printed per job)
+bash scripts/slurm/submit.sh e1                  # E1: 19 jobs (each checkpoint x {N=16,64} and x {N=256,1024},
+                                                 #     6 sweep runs each, + 1 job for the E3 sweep)
+squeue -u $USER                                  # logs: logs/<job name>_<job id>.out and logs/ckpt_*/
+pde_run python scripts/experiments/select_lr.py  # when every E1 job is done: the full learning-rate table
+git add outputs/lr_table.json outputs/tables/lr_sweep.csv && git commit -m "Learning-rate table" && git push
+
+# E2 + E3 (seeds 1 and 2), e.g. on a teammate's account after git pull:
+bash scripts/slurm/submit.sh e2                  # 9 jobs, one per checkpoint; fails if the LR table is incomplete
 ```
 
-Re-submitting is always safe: finished runs are skipped and an interrupted run starts again.
+Re-submitting a stage is safe once its previous jobs have left `squeue`: finished runs are skipped. At the end,
+copy every account's `outputs/runs/` into one folder (file names never clash) before running the analyses.
 
 ### A1-A4: analyses (CPU)
 

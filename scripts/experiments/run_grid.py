@@ -39,7 +39,7 @@ def is_finished(job) -> bool:
     return m is not None and lrtable.finished(m)
 
 
-def jobs_for(exp: str, reduced: bool, only=None, only_n=None):
+def jobs_for(exp: str, reduced: bool, only=None, only_n=None, variant=None):
     ckpts = config.REDUCED_CHECKPOINTS if reduced else config.CHECKPOINTS
     if only:
         ckpts = tuple(c for c in ckpts if c in set(only))
@@ -76,6 +76,9 @@ def jobs_for(exp: str, reduced: bool, only=None, only_n=None):
                 jobs += [("full", c, n, s, lr) for s in config.SEEDS if s != 0]  # seed 0 = sweep run
     else:
         raise ValueError(exp)
+    if variant:                                   # e.g. E1 jobs of the main grid vs the E3 (noq) sweep job
+        jobs = [j for j in jobs if j[0] == variant]
+        missing = [m for m in missing if m.startswith("noq ") == (variant == "noq")]
     return jobs, missing
 
 
@@ -84,6 +87,7 @@ def main():
     ap.add_argument("--exp", required=True, choices=["pilot", "lr", "e2", "e3"])
     ap.add_argument("--ckpt", type=int, nargs="+", help="only these checkpoints (steps)")
     ap.add_argument("--N", type=int, nargs="+", help="only these N")
+    ap.add_argument("--variant", choices=["full", "noq"], help="only the main grid (full) or only E3 (noq)")
     ap.add_argument("--shard", type=int, default=1, help="1-based shard index (with --num-shards)")
     ap.add_argument("--num-shards", type=int, default=1)
     ap.add_argument("--reduced", action="store_true")
@@ -93,7 +97,7 @@ def main():
     ap.add_argument("--micro-batch", type=int, default=8)
     a = ap.parse_args()
 
-    jobs, missing = jobs_for(a.exp, a.reduced, a.ckpt, a.N)
+    jobs, missing = jobs_for(a.exp, a.reduced, a.ckpt, a.N, a.variant)
     if not 1 <= a.shard <= a.num_shards:
         ap.error("--shard must be between 1 and --num-shards")
     done = [j for j in jobs if is_finished(j)]
