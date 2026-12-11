@@ -83,12 +83,12 @@ largest one tried, the next value on the ladder 1e-6, 3e-6, 1e-5, 3e-5, 1e-4, 3e
 the choice repeats, so no cell is limited by the edge of the grid. Ties go to the smaller LR.
 
 **Slurm jobs.** `scripts/slurm/submit.sh` splits each stage into independent jobs that may start on any free
-A100 or L4 (3 or 2 processes per GPU, chosen from the GPU memory); all jobs write to the same `outputs/runs/`.
+A100 (3 processes per GPU); all jobs write to the same `outputs/runs/`.
 
 ```bash
 python scripts/data/download_checkpoints.py      # once, on a node with internet: all 9 checkpoints into HF_HOME
-bash scripts/slurm/submit.sh e1                  # E1: 19 jobs (each checkpoint x {N=16,64} and x {N=256,1024},
-                                                 #     6 sweep runs each, + 1 job for the E3 sweep)
+bash scripts/slurm/submit.sh e1                  # E1: 10 jobs (one per checkpoint, 12 sweep runs each,
+                                                 #     + 1 job for the E3 sweep)
 squeue -u $USER                                  # logs: logs/<job name>_<job id>.out and logs/ckpt_*/
 pde_run python scripts/experiments/select_lr.py  # when every E1 job is done: the full learning-rate table
 git add outputs/lr_table.json outputs/tables/lr_sweep.csv && git commit -m "Learning-rate table" && git push
