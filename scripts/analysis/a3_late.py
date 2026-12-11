@@ -8,7 +8,7 @@ Uses only the last five checkpoints (64k, 80k, 100k, 120k, 143k), per task:
 
 Outputs: tables/a3_late.csv, tables/a3_late_aulc.csv, figures/a3_late
 
-    python analysis/a3_late.py [--metric gen|rank] [--boot 1000]
+    python scripts/analysis/a3_late.py [--metric gen|rank] [--boot 1000]
 """
 import argparse
 

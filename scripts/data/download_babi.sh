@@ -2,7 +2,7 @@
 # Download bAbI v1.2 and copy tasks 1-3 of the en-valid-10k split into data/babi/.
 # en-valid-10k = the 10k training set with 10% held out as a validation split.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 mkdir -p data/raw data/babi
 URLS=(
   "https://s3.amazonaws.com/text-datasets/babi_tasks_1-20_v1-2.tar.gz"
@@ -24,4 +24,6 @@ for t in 1 2 3; do
     cp "$SRC/qa${t}_${s}.txt" data/babi/
   done
 done
+# keep the dataset's own license / readme next to the data if the archive ships one
+find "$(dirname "$SRC")" -maxdepth 1 -iname 'license*' -exec cp {} data/babi/ \; 2>/dev/null || true
 ls -l data/babi

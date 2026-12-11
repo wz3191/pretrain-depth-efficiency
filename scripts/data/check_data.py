@@ -4,16 +4,16 @@
   2. state tracker: its answers must match the official answers on 100% of questions (unit test on real data)
   3. answer vocabulary, and that every answer is ONE token for the Pythia tokenizer (needed for ranking)
   4. token-length distribution of prompts (to pick --max-len)
-  5. shortcut labels for the test set -> results/tables/test_labels.csv (used by A2 / A4), plus the rule table
+  5. shortcut labels for the test set -> outputs/tables/test_labels.csv (used by A2 / A4), plus the rule table
 
-    python scripts/check_data.py [--no-tokenizer]
+    python scripts/data/check_data.py [--no-tokenizer]
 """
 import argparse
 import sys
 from collections import Counter
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 

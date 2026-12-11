@@ -1,5 +1,10 @@
-data/
-results/
+# raw download (the archive is ~15 MB; only the 9 files in data/babi/ are committed)
+data/raw/
+
+# per-question predictions are large (~80 MB for the full grid): zip them and link them from README instead
+outputs/runs/*
+!outputs/runs/.gitkeep
+
 __pycache__/
 *.egg-info/
 .pytest_cache/

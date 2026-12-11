@@ -1,6 +1,6 @@
 """A2 (RQ2): is the late progress real multi-step reasoning or a shortcut?
 
-Uses the test-set labels from scripts/check_data.py (rules S1-S3, "shortcut_solvable") and splits the SAME E2
+Uses the test-set labels from scripts/data/check_data.py (rules S1-S3, "shortcut_solvable") and splits the SAME E2
 predictions into two groups of questions.
 
 Outputs
@@ -10,7 +10,7 @@ Outputs
   tables/a2_t50.csv         t50 per (task, group) with 95% bootstrap CI
   figures/a2_groups
 
-    python analysis/a2_shortcuts.py [--metric gen|rank] [--boot 1000]
+    python scripts/analysis/a2_shortcuts.py [--metric gen|rank] [--boot 1000]
 """
 import argparse
 

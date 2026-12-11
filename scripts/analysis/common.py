@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 import matplotlib  # noqa: E402
@@ -33,7 +33,7 @@ def load_predictions(variant: str = "full", runs_dir: Path = config.RUNS_DIR,
     if variant == "full" and selected_lr_only:
         table = lrtable.load()
         if table is None:
-            raise SystemExit("results/lr_table.json missing: run scripts/select_lr.py first")
+            raise SystemExit("outputs/lr_table.json missing: run scripts/experiments/select_lr.py first")
         cells = df[["ckpt", "N"]].drop_duplicates()
         cells["lr_sel"] = [lrtable.lr_for(table, int(c), int(n)) for c, n in zip(cells.ckpt, cells.N)]
         df = df.merge(cells, on=["ckpt", "N"])
@@ -100,7 +100,7 @@ def save_table(df: pd.DataFrame, name: str):
 def load_test_labels() -> pd.DataFrame:
     p = config.TABLES_DIR / "test_labels.csv"
     if not p.exists():
-        raise SystemExit("results/tables/test_labels.csv missing: run scripts/check_data.py first")
+        raise SystemExit("outputs/tables/test_labels.csv missing: run scripts/data/check_data.py first")
     return pd.read_csv(p)
 
 

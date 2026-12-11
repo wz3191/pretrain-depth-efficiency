@@ -55,12 +55,12 @@ def _fake_runs(data_dir: Path, runs: Path):
 
 def test_analysis_scripts(tmp_path):
     data_dir = make_dataset(tmp_path / "babi")
-    res = tmp_path / "results"
+    res = tmp_path / "outputs"
     _fake_runs(data_dir, res / "runs")
     env = {**os.environ, "PDE_DATA_DIR": str(data_dir), "PDE_RESULTS_DIR": str(res), "MPLBACKEND": "Agg"}
-    for cmd in (["scripts/check_data.py", "--no-tokenizer"], ["scripts/select_lr.py"],
-                ["analysis/a1_timing.py", "--boot", "30"], ["analysis/a2_shortcuts.py", "--boot", "30"],
-                ["analysis/a3_late.py", "--boot", "30"], ["analysis/a4_errors.py"]):
+    for cmd in (["scripts/data/check_data.py", "--no-tokenizer"], ["scripts/experiments/select_lr.py"],
+                ["scripts/analysis/a1_timing.py", "--boot", "30"], ["scripts/analysis/a2_shortcuts.py", "--boot", "30"],
+                ["scripts/analysis/a3_late.py", "--boot", "30"], ["scripts/analysis/a4_errors.py"]):
         r = subprocess.run([sys.executable, *cmd], cwd=ROOT, env=env, capture_output=True, text=True)
         assert r.returncode == 0, f"{cmd}\n{r.stdout[-2000:]}\n{r.stderr[-3000:]}"
         assert "missing" not in r.stdout, r.stdout[-2000:]

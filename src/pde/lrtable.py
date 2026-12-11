@@ -1,4 +1,4 @@
-"""Learning-rate table written by scripts/select_lr.py and read by scripts/run_grid.py."""
+"""Learning-rate table written by scripts/experiments/select_lr.py and read by scripts/experiments/run_grid.py."""
 from __future__ import annotations
 
 import json

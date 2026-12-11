@@ -9,7 +9,7 @@ Outputs
   tables/a4_distance.csv      accuracy per (task, ckpt, N, distance bucket)
   figures/a4_error_types (N=1024), figures/a4_distance (N=1024)
 
-    python analysis/a4_errors.py [--metric gen|rank]
+    python scripts/analysis/a4_errors.py [--metric gen|rank]
 """
 import argparse
 

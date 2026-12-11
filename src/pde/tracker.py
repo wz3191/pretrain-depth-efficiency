@@ -2,7 +2,7 @@
 
 It replays a story sentence by sentence and records where every person is, who holds which object, and the
 sequence of places every object has been. It is used to
-  * verify parsing (its answers must match the official answers 100%: scripts/check_data.py),
+  * verify parsing (its answers must match the official answers 100%: scripts/data/check_data.py),
   * compute the shortcut rules (shortcuts.py), and
   * classify wrong answers (errors.py).
 """

@@ -4,7 +4,7 @@ then write per-question test predictions.
     python -m pde.train --ckpt 4000 --N 256 --seed 0 --lr 1e-4            # variant "full"
     python -m pde.train --ckpt 143000 --N 1024 --seed 0 --lr 1e-4 --variant noq   # E3
 
-Outputs (results/runs/):
+Outputs (outputs/runs/):
     {variant}_step{ckpt}_N{N}_s{seed}_lr{lr}.jsonl       one line per test question
     {variant}_step{ckpt}_N{N}_s{seed}_lr{lr}.meta.json   best_step, dev_acc, timings, settings
 """

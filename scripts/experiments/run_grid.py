@@ -1,12 +1,12 @@
 """Run the SFT jobs of one experiment on one GPU card. Finished runs are skipped, so re-running is always safe
 (e.g. re-run e2 later to pick up checkpoints whose learning rate was not chosen yet).
 
-    python scripts/run_grid.py --exp pilot                 # E0: step0 + step143000, N=1024, seed 0, lr 1e-4
-    python scripts/run_grid.py --exp e1a --card 1          # E1a: 3 ckpts x N{16,256,1024} x 4 LRs (36 runs)
-    python scripts/select_lr.py                            # decide (after E1a), again after E1b
-    python scripts/run_grid.py --exp e1b --card 1          # E1b: other 12 ckpts x 4 LRs at N=256 (48 runs)
-    python scripts/run_grid.py --exp e3  --card 2          # E3: question removed, step0/143000, N=1024 (6 runs)
-    python scripts/run_grid.py --exp e2  --card 1          # E2: main grid for this card's 5 checkpoints
+    python scripts/experiments/run_grid.py --exp pilot                 # E0: step0 + step143000, N=1024, seed 0, lr 1e-4
+    python scripts/experiments/run_grid.py --exp e1a --card 1          # E1a: 3 ckpts x N{16,256,1024} x 4 LRs (36 runs)
+    python scripts/experiments/select_lr.py                            # decide (after E1a), again after E1b
+    python scripts/experiments/run_grid.py --exp e1b --card 1          # E1b: other 12 ckpts x 4 LRs at N=256 (48 runs)
+    python scripts/experiments/run_grid.py --exp e3  --card 2          # E3: question removed, step0/143000, N=1024 (6 runs)
+    python scripts/experiments/run_grid.py --exp e2  --card 1          # E2: main grid for this card's 5 checkpoints
     add --dry-run to list the jobs; --reduced for the reduced plan (9 ckpts, 2 seeds, 3 LRs)
 
 Job split: e2 by checkpoint (config.CARDS: each card has early, middle and late checkpoints);
@@ -17,7 +17,7 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from pde import config, lrtable  # noqa: E402
 from pde.train import load_data, run_name, run_one  # noqa: E402
 

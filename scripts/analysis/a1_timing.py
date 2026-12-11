@@ -7,7 +7,7 @@ Outputs
   tables/a1_nstar.csv        N* per (ckpt, task)
   figures/a1_learning_curves, figures/a1_main_gain, figures/a1_t50
 
-    python analysis/a1_timing.py [--metric gen|rank] [--boot 1000]
+    python scripts/analysis/a1_timing.py [--metric gen|rank] [--boot 1000]
 """
 import argparse
 

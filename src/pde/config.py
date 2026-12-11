@@ -5,7 +5,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 # both can be overridden with environment variables (used by the tests)
 DATA_DIR = Path(os.environ.get("PDE_DATA_DIR", ROOT / "data" / "babi"))   # qa1_train.txt, qa1_valid.txt, ...
-RESULTS_DIR = Path(os.environ.get("PDE_RESULTS_DIR", ROOT / "results"))
+RESULTS_DIR = Path(os.environ.get("PDE_RESULTS_DIR", ROOT / "outputs"))
 RUNS_DIR = RESULTS_DIR / "runs"            # one jsonl + one meta.json per SFT run
 TABLES_DIR = RESULTS_DIR / "tables"
 FIGURES_DIR = RESULTS_DIR / "figures"

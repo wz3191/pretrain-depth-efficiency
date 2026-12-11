@@ -1,13 +1,13 @@
 """Pre-download the 15 Pythia-160M-deduped checkpoints into the Hugging Face cache (about 6 GB in total).
 
-    python scripts/download_checkpoints.py              # all 15
-    python scripts/download_checkpoints.py --card 2     # only the checkpoints assigned to GPU card 2
+    python scripts/data/download_checkpoints.py              # all 15
+    python scripts/data/download_checkpoints.py --card 2     # only the checkpoints assigned to GPU card 2
 """
 import argparse
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from huggingface_hub import snapshot_download  # noqa: E402
 
 from pde import config  # noqa: E402
