@@ -4,6 +4,7 @@
 #
 #   bash scripts/run_all.sh --until pilot      # pilot only (~10-15 min), then inspect the results
 #   bash scripts/run_all.sh                    # everything: pilot -> E1a -> select LR -> E1b + E3 -> select LR -> E2
+#                                              #   -> analyses A1-A4
 #   bash scripts/run_all.sh --workers 2        # processes per GPU (default 3; a 160M model is small)
 #   bash scripts/run_all.sh --reduced          # reduced plan (9 checkpoints, 2 seeds, 3 learning rates)
 #   bash scripts/run_all.sh --dry-run          # list what would run
@@ -73,4 +74,9 @@ fi
 [ "$UNTIL" = e1b ] && exit 0
 
 run_stage e2 --exp e2
-echo "$(date '+%F %T')  all GPU stages done; next: the analysis scripts (CPU)"
+echo "$(date '+%F %T')  all GPU stages done; running the analyses"
+[ "$DRY" -eq 1 ] && exit 0
+for a in a1_timing a2_shortcuts a3_late a4_errors; do
+  pde_run python "scripts/analysis/$a.py" > "logs/$a.log" 2>&1 || echo "!! $a failed, see logs/$a.log (training results are safe)"
+done
+echo "$(date '+%F %T')  done: tables in outputs/tables/, figures in outputs/figures/, logs in logs/"
