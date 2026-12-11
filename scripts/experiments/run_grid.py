@@ -10,11 +10,16 @@
                                                            #     its own chosen LR (seed 0 = sweep run)
     add --dry-run to list the jobs; --reduced for the emergency plan (6 checkpoints)
 
+Every run trains for a fixed budget (config.TRAIN_STEPS) and keeps its best dev step; a run whose best step is in
+the last 20% of its budget is re-run right away with twice the steps (config.EXTEND_IF_BEST_AFTER).
+
 Splitting the work (filters are applied in this order):
-    --ckpt 0 4000 143000       only these checkpoints (see config.PARTS for balanced splits over 2 or 3 machines)
+    --ckpt 0 4000 143000       only these checkpoints
+    --N 16 64                  only these N
     --shard i --num-shards M   every M-th remaining job, starting at the i-th (i = 1..M)
 """
 import argparse
+import json
 import sys
 import time
 from pathlib import Path
@@ -24,24 +29,37 @@ from pde import config, lrtable  # noqa: E402
 from pde.train import load_data, run_name, run_one  # noqa: E402
 
 
-def jobs_for(exp: str, reduced: bool, only=None):
+def read_meta(job) -> dict | None:
+    p = config.RUNS_DIR / f"{run_name(*job)}.meta.json"
+    return json.loads(p.read_text()) if p.exists() else None
+
+
+def is_finished(job) -> bool:
+    m = read_meta(job)
+    return m is not None and lrtable.finished(m)
+
+
+def jobs_for(exp: str, reduced: bool, only=None, only_n=None):
     ckpts = config.REDUCED_CHECKPOINTS if reduced else config.CHECKPOINTS
     if only:
         ckpts = tuple(c for c in ckpts if c in set(only))
+    ns = tuple(n for n in config.N_VALUES if not only_n or n in set(only_n))
     table = lrtable.load()
     jobs, missing = [], []
     if exp == "pilot":
         jobs = [("full", c, 1024, 0, 1e-4) for c in (0, 143000)]
     elif exp == "lr":
-        jobs = [("full", c, n, 0, lr) for c in ckpts for n in config.N_VALUES for lr in config.LRS]
+        jobs = [("full", c, n, 0, lr) for c in ckpts for n in ns for lr in config.LRS]
         # E3 baseline gets its own LR sweep too (same candidates), so it is not handicapped by a borrowed LR
-        jobs += [("noq", c, config.E3_N, 0, lr) for c in config.E3_CHECKPOINTS if c in ckpts for lr in config.LRS]
+        if config.E3_N in ns:
+            jobs += [("noq", c, config.E3_N, 0, lr) for c in config.E3_CHECKPOINTS if c in ckpts
+                     for lr in config.LRS]
         for p in (table or {}).get("pending", []):
-            if p["ckpt"] in ckpts:
+            if p["ckpt"] in ckpts and p["N"] in ns:
                 jobs.append((p.get("variant", "full"), p["ckpt"], p["N"], 0, p["add_lr"]))
     elif exp == "e3":
         for c in config.E3_CHECKPOINTS:
-            if c not in ckpts:
+            if c not in ckpts or config.E3_N not in ns:
                 continue
             lr = lrtable.lr_for(table, c, config.E3_N, variant="noq")
             if lr is None:
@@ -50,7 +68,7 @@ def jobs_for(exp: str, reduced: bool, only=None):
             jobs += [("noq", c, config.E3_N, s, lr) for s in config.SEEDS if s != 0]   # seed 0 = sweep run
     elif exp == "e2":
         for c in ckpts:
-            for n in config.N_VALUES:
+            for n in ns:
                 lr = lrtable.lr_for(table, c, n)
                 if lr is None:
                     missing.append(f"step{c} N={n}")
@@ -65,6 +83,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--exp", required=True, choices=["pilot", "lr", "e2", "e3"])
     ap.add_argument("--ckpt", type=int, nargs="+", help="only these checkpoints (steps)")
+    ap.add_argument("--N", type=int, nargs="+", help="only these N")
     ap.add_argument("--shard", type=int, default=1, help="1-based shard index (with --num-shards)")
     ap.add_argument("--num-shards", type=int, default=1)
     ap.add_argument("--reduced", action="store_true")
@@ -74,10 +93,10 @@ def main():
     ap.add_argument("--micro-batch", type=int, default=8)
     a = ap.parse_args()
 
-    jobs, missing = jobs_for(a.exp, a.reduced, a.ckpt)
+    jobs, missing = jobs_for(a.exp, a.reduced, a.ckpt, a.N)
     if not 1 <= a.shard <= a.num_shards:
         ap.error("--shard must be between 1 and --num-shards")
-    done = [j for j in jobs if (config.RUNS_DIR / f"{run_name(*j)}.meta.json").exists()]
+    done = [j for j in jobs if is_finished(j)]
     todo = [j for j in jobs if j not in done]
     # balance the shards: deal the remaining jobs out largest-N first (N=1024 runs take ~5x longer than N=16)
     todo.sort(key=lambda j: (-j[2], j[1], j[3], j[4], j[0]))
@@ -96,7 +115,18 @@ def main():
     data = load_data()
     for i, (variant, c, n, s, lr) in enumerate(todo, 1):
         t = time.time()
-        meta = run_one(c, n, s, lr, data, variant=variant, max_len=a.max_len, micro_batch=a.micro_batch)
+        steps = config.TRAIN_STEPS
+        old = read_meta((variant, c, n, s, lr))
+        if old is not None and lrtable.fixed_budget(old):        # interrupted extension: continue from its budget
+            steps = old["max_steps"] * (2 if lrtable.needs_more_steps(old) else 1)
+        while True:
+            meta = run_one(c, n, s, lr, data, variant=variant, max_len=a.max_len, micro_batch=a.micro_batch,
+                           min_steps=steps, max_steps=steps, overwrite=True)
+            if not lrtable.needs_more_steps(meta):
+                break
+            print(f"  {meta['name']}: best dev step {meta['best_step']} of {steps} -> extending to {2 * steps} steps",
+                  flush=True)
+            steps *= 2
         acc = " ".join(f"T{k}={meta['test_acc'][f'task{k}_gen']:.3f}" for k in config.TASKS)
         print(f"[{i}/{len(todo)}] {meta['name']}  best_step={meta['best_step']}  dev={meta['dev_acc']:.3f}  "
               f"{acc}  ({time.time() - t:.0f}s)", flush=True)

@@ -34,7 +34,9 @@ def _fake_runs(data_dir: Path, runs: Path):
                 f.write(json.dumps({"ckpt": c, "N": n, "seed": s, "lr": lr, "variant": variant, "task": e.task,
                                     "qid": e.qid, "gold": e.answer, "pred_gen": pred, "pred_rank": pred}) + "\n")
         (runs / f"{name}.meta.json").write_text(json.dumps({"ckpt": c, "N": n, "seed": s, "lr": lr,
-                                                             "dev_acc": 0.9 if lr == 3e-5 else 0.2}))
+                                                             "dev_acc": 0.9 if lr == 3e-5 else 0.2,
+                                                             "best_step": 1000, "min_steps": 3000,
+                                                             "max_steps": 3000, "test_acc": {}}))
 
     for c in config.CHECKPOINTS:
         for n in config.N_VALUES:

@@ -70,30 +70,31 @@ fails for the fully pretrained model (3e-5: 99.8 / 90.5 / 80.9% on tasks 1/2/3).
 | E2 | seeds 1 and 2 at each cell's chosen LR (seed 0 is the E1 run at that LR) | 72 |
 | E3 | question removed (Kaushik & Lipton, 2018), step0 / step143000, N=1024, seeds 1 and 2 | 4 |
 
+**Training budget.** Every run trains for a fixed 3000 steps (no early stopping), is evaluated on dev every 100
+steps, and the step with the best dev accuracy is evaluated on test (model selection on dev within a fixed budget,
+cf. Dodge et al., 2020). If the best step falls in the last 20% of the budget, the run is repeated with twice the
+steps (up to 12000), by the same rule for every cell. Early stopping was dropped after the pilot: small-N and step0
+runs sit on a long initial plateau where dev accuracy does not move, and a patience rule stopped them before they
+had started to learn. Runs made under the old rule are kept in `outputs/runs_old/` and are never read.
+
 **Learning-rate rule.** Each cell takes the LR with the best dev accuracy (seed 0); every cell gets the same three
 candidates (per-checkpoint tuning as in Springer et al., 2025, here also per N). If the best LR is the smallest or
 largest one tried, the next value on the ladder 1e-6, 3e-6, 1e-5, 3e-5, 1e-4, 3e-4, 1e-3 is added for that cell and
-the choice repeats, so no cell is limited by the edge of the grid. Ties go to the smaller LR. `select_lr.py` warns
-about any run that stopped at the step limit instead of by early stopping.
+the choice repeats, so no cell is limited by the edge of the grid. Ties go to the smaller LR.
 
-**One command per GPU session.** `scripts/run_all.sh` runs 3 processes per GPU and skips finished runs, so it can
-always be re-run. `--ckpt` restricts it to some checkpoints; `config.PARTS` gives balanced splits.
+**One Slurm job per (checkpoint, N) cell.** Cells are independent, so `scripts/slurm/submit.sh` submits 36 jobs;
+each runs `scripts/run_all.sh --ckpt C --N N`: LR sweep (+ edge LRs) -> seeds 1 and 2 at the chosen LR (+ E3 in the
+N=1024 cells of step0 and step143000). Jobs start on whichever partition has a free GPU (A100 or L4; 3 or 2
+processes per GPU, chosen from the GPU memory). All jobs write to the same `outputs/runs/`; file names never clash.
 
 ```bash
-# E1 on three GPU sessions (sessions can share one project folder: logs go to logs/part_<checkpoints>/)
-nohup bash scripts/run_all.sh --until lr --ckpt "0 4000 143000"    > logs/e1_part1.out 2>&1 &
-nohup bash scripts/run_all.sh --until lr --ckpt "256 16000 100000" > logs/e1_part2.out 2>&1 &
-nohup bash scripts/run_all.sh --until lr --ckpt "1000 2000 64000"  > logs/e1_part3.out 2>&1 &
-# when all three are done: write the full table once and share it
-pde_run python scripts/experiments/select_lr.py
-git add outputs/lr_table.json outputs/tables/lr_sweep.csv && git commit -m "Learning-rate table" && git push
-
-# E2 + E3 (any machine, after git pull; fails loudly if a cell has no final LR)
-nohup bash scripts/run_all.sh --from e2 > logs/e2.out 2>&1 &          # or one part per session with --ckpt
+python scripts/data/download_checkpoints.py      # once, on a node with internet: all 9 checkpoints into HF_HOME
+bash scripts/slurm/submit.sh                     # 36 jobs: E1 + E2 + E3
+squeue -u $USER                                  # progress; logs in logs/c<ckpt>_N<N>_<jobid>.out and logs/ckpt_*/
+pde_run python scripts/experiments/select_lr.py  # at the end: the full learning-rate table (also printed per job)
 ```
 
-At the end, put every session's `outputs/runs/` into one folder (file names encode every setting, so nothing
-clashes) and run `select_lr.py` once more there before the analyses: it must give the same table.
+Re-submitting is always safe: finished runs are skipped and an interrupted run starts again.
 
 ### A1-A4: analyses (CPU)
 
@@ -141,9 +142,9 @@ Batch jobs are also possible: `scripts/slurm/run.sbatch` and `scripts/slurm/subm
 | Setting | Value |
 |---|---|
 | Optimiser | AdamW, weight decay 0.01, gradient clipping 1.0, full fine-tuning |
-| Batch | 32, as 4 micro-batches of 8 (gradient accumulation keeps memory at ~8 GB per process, so 3 processes fit on one A100 40 GB) |
+| Batch | 32, as 4 micro-batches of 8 (gradient accumulation keeps memory at ~8 GB per process: 3 processes on an A100 40 GB, 2 on an L4 24 GB) |
 | Learning rate | linear warm-up for 50 steps, then constant; value chosen per (checkpoint, N) in E1 |
-| Early stopping | evaluate on dev (150 questions per task, shared by all runs) every 50 steps; stop after 6 evaluations without improvement, but never before 5 epochs without improvement (so slow learners such as step0 at N=1024 are not cut off on a plateau); at least 200 and at most 5000 steps; keep the best dev step |
+| Training budget | 3000 steps for every run, no early stopping; dev (150 questions per task, shared by all runs) every 100 steps; the best dev step is evaluated on test; a run whose best step is in the last 20% is repeated with 2x steps (up to 12000) |
 | Loss | on the answer tokens and `<eos>` only |
 | Input length | up to 2048 tokens; longer stories lose whole sentences from the start, the question is always kept (counts are logged in the meta file) |
 | Evaluation | greedy generation on the test set (at most 3 tokens, stop at `<eos>` or a newline), first word vs gold; also the highest-scoring of the 6 candidate answers |

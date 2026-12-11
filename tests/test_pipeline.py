@@ -119,8 +119,22 @@ def test_job_counts(tmp_path, monkeypatch):
     assert len(jobs) == 35 * 2 and missing == ["step0 N=16"]                # seeds 1-2 per final cell
     assert {j[3] for j in jobs} == {1, 2}                                   # seed 0 is the E1 sweep run
     assert len(run_grid.jobs_for("e3", False)[0]) == 4                      # 2 ckpts x seeds 1-2
-    for parts in config.PARTS.values():                                     # every split covers each ckpt once
-        assert sorted(c for cs in parts.values() for c in cs) == sorted(config.CHECKPOINTS)
+    # one Slurm job per cell: (step0, N=1024) also gets the E3 sweep and E3 seeds
+    assert len(run_grid.jobs_for("lr", False, [0], [1024])[0]) == 3 + 3
+    assert len(run_grid.jobs_for("lr", False, [0], [16])[0]) == 3 + 1      # + the pending extra LR of that cell
+    assert len(run_grid.jobs_for("e3", False, [0], [64])[0]) == 0
+    assert len(run_grid.jobs_for("e3", False, [143000], [1024])[0]) == 2
+    cells = [(c, n) for c in config.CHECKPOINTS for n in config.N_VALUES]
+    assert sum(len(run_grid.jobs_for("lr", False, [c], [n])[0]) for c, n in cells) == 108 + 6 + 1
+
+
+def test_run_status():
+    from pde import lrtable
+    base = {"min_steps": 3000, "max_steps": 3000, "best_step": 1500}
+    assert lrtable.finished(base)
+    assert not lrtable.finished({**base, "best_step": 2500})                 # best in the last 20%: extend
+    assert lrtable.finished({**base, "best_step": 11000, "min_steps": 12000, "max_steps": 12000})  # at the cap
+    assert not lrtable.finished({"min_steps": 200, "max_steps": 5000, "best_step": 300})  # old early-stopping run
 
 
 def test_next_lr():

@@ -42,19 +42,24 @@ BATCH_SIZE = 32
 WARMUP_STEPS = 50
 WEIGHT_DECAY = 0.01
 GRAD_CLIP = 1.0
-EVAL_EVERY = 50
-PATIENCE = 6                               # evaluations without improvement ...
-PATIENCE_EPOCHS = 5                        # ... but never less than 5 epochs (matters for large N, e.g. step0 at N=1024)
-MIN_STEPS = 200
-MAX_STEPS = 5000                           # runs stop by early stopping well before this; a run that
-                                           # reaches it is reported by select_lr.py (not converged)
+# Fixed training budget, no early stopping: every run trains for TRAIN_STEPS steps, is evaluated on dev every
+# EVAL_EVERY steps, and the step with the best dev accuracy is the one evaluated on test.
+# (Early stopping was dropped after the pilot: during the long initial plateau of small-N and step0 runs, dev
+# accuracy does not move, so a patience rule stopped runs before they had started to learn.)
+TRAIN_STEPS = 3000
+EVAL_EVERY = 100
+MIN_STEPS = TRAIN_STEPS                    # min = max: training never stops early
+MAX_STEPS = TRAIN_STEPS
+PATIENCE = 6                               # unused while MIN_STEPS == MAX_STEPS (kept for the train.py CLI)
+PATIENCE_EPOCHS = 5
+# A run whose best dev step falls in the last 20% of its budget may still be improving: it is re-run with twice the
+# steps (same rule for every cell), up to MAX_TRAIN_STEPS.
+EXTEND_IF_BEST_AFTER = 0.8
+MAX_TRAIN_STEPS = 12000
 
-# Splitting the work across machines by checkpoint (each machine runs its checkpoints end to end:
-# LR sweep -> per-cell choice -> seeds 1-2 -> E3 for its E3 checkpoints). Each part mixes early, middle and late.
-PARTS = {
-    2: {1: (0, 1000, 4000, 64000, 143000), 2: (256, 2000, 16000, 100000)},
-    3: {1: (0, 4000, 143000), 2: (256, 16000, 100000), 3: (1000, 2000, 64000)},
-}
+# Partitions a Slurm job may start on (whichever has a free GPU first); run_all.sh picks 3 processes on a 40 GB
+# GPU and 2 on a 24 GB one.
+SLURM_PARTITIONS = "c12m85-a100-1,c24m170-a100-2,g2-standard-12"
 
 
 def revision(step: int) -> str:

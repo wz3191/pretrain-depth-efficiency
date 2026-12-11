@@ -1,27 +1,25 @@
 #!/usr/bin/env bash
-# Run every GPU stage back to back inside ONE interactive GPU session, so the GPU is never idle between stages
-# (Cloud Bursting shuts down instances whose GPU stays idle for ~20 minutes). Steps:
-#   1. E1  LR sweep: every (checkpoint, N) x {1e-5, 3e-5, 1e-4}, seed 0
+# Run every GPU stage back to back on this machine's GPU(s). Steps (for the selected checkpoints / N):
+#   1. E1  LR sweep: every (checkpoint, N) x {1e-5, 3e-5, 1e-4}, seed 0 (+ the same sweep for the E3 baseline)
 #   2. select_lr.py: each cell takes its best LR on dev; a cell whose best LR is at the edge of what was tried
 #      gets the next LR on the ladder, and steps 1-2 repeat until every cell is final
-#   3. E2  seeds 1 and 2 at each cell's LR (seed 0 is the E1 run) + E3 (question removed) alongside
+#   3. E2  seeds 1 and 2 at each cell's LR (seed 0 is the E1 run) + E3 (question removed) seeds 1 and 2
+# Every run: fixed budget of config.TRAIN_STEPS steps, best dev step kept (re-run with 2x steps if the best step
+# is in the last 20%).
 #
-#   bash scripts/run_all.sh                                    # everything, all 9 checkpoints, on this GPU
-#   bash scripts/run_all.sh --ckpt "0 4000 143000"             # only these checkpoints (one part of config.PARTS;
-#                                                              #   other machines run the other parts)
-#   bash scripts/run_all.sh --until lr                         # E1 only: stop after the learning rates are final
-#   bash scripts/run_all.sh --from e2                          # E2 + E3 only (needs the final outputs/lr_table.json)
-#   bash scripts/run_all.sh --workers 2                        # processes per GPU (default 3)
-#   bash scripts/run_all.sh --reduced                          # emergency plan (6 checkpoints)
-#   bash scripts/run_all.sh --dry-run                          # list what would run
+#   bash scripts/run_all.sh --ckpt "0" --N "1024"      # one cell: what each Slurm job of submit.sh runs
+#   bash scripts/run_all.sh                            # everything on this machine
+#   bash scripts/run_all.sh --until lr                 # stop after the learning rates are final
+#   bash scripts/run_all.sh --from e2                  # E2 + E3 only (needs the final outputs/lr_table.json)
+#   bash scripts/run_all.sh --workers 2                # processes per GPU (default: 3 on a 40 GB GPU, 2 on 24 GB)
+#   bash scripts/run_all.sh --dry-run                  # list what would run
 #
-# Safe to re-run at any time: finished runs are skipped. Start it with nohup so it survives a closed browser tab:
-#   nohup bash scripts/run_all.sh --ckpt "..." > logs/run_all.out 2>&1 &
+# Safe to re-run at any time: finished runs are skipped.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/slurm/env.sh
 
-UNTIL=e2; FROM=lr; WORKERS=3; EXTRA=(); DRY=0; CKPTS=""
+UNTIL=e2; FROM=lr; WORKERS=""; EXTRA=(); DRY=0; CKPTS=""; NS=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --until) UNTIL="$2"; shift 2 ;;
@@ -29,6 +27,7 @@ while [ $# -gt 0 ]; do
     --workers) WORKERS="$2"; shift 2 ;;
     --reduced) EXTRA+=(--reduced); shift ;;
     --ckpt) CKPTS="$2"; read -r -a CK <<< "$2"; EXTRA+=(--ckpt "${CK[@]}"); shift 2 ;;
+    --N) NS="$2"; read -r -a NN <<< "$2"; EXTRA+=(--N "${NN[@]}"); shift 2 ;;
     --dry-run) DRY=1; EXTRA+=(--dry-run); shift ;;
     *) echo "unknown option $1"; exit 1 ;;
   esac
@@ -36,12 +35,17 @@ done
 
 NGPU=$(nvidia-smi -L 2>/dev/null | wc -l || true)
 [ "${NGPU:-0}" -ge 1 ] || NGPU=1
+if [ -z "$WORKERS" ]; then          # ~8 GB per process: 3 on a 40 GB GPU (A100), 2 on a 24 GB GPU (L4)
+  MEM=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2>/dev/null | sort -n | head -1 || true)
+  MEM=${MEM:-40000}
+  if [ "$MEM" -ge 38000 ]; then WORKERS=3; elif [ "$MEM" -ge 20000 ]; then WORKERS=2; else WORKERS=1; fi
+fi
 TOTAL=$((NGPU * WORKERS))
-# each session logs into its own folder, so sessions sharing one project folder do not overwrite each other
-LOG=logs/${CKPTS:+part_${CKPTS// /_}}
-LOG=${LOG%/}
+# each job logs into its own folder, so jobs sharing one project folder do not overwrite each other
+TAG="${CKPTS:+ckpt_${CKPTS// /_}}${NS:+_N_${NS// /_}}"
+LOG="logs/${TAG:-all}"
 mkdir -p "$LOG"
-echo "$(date '+%F %T')  GPUs: $NGPU, processes: $TOTAL, options: ${EXTRA[*]:-none}"
+echo "$(date '+%F %T')  GPUs: $NGPU, processes: $TOTAL, options: ${EXTRA[*]:-none}, logs: $LOG"
 
 # run_stage NAME [run_grid args...]: TOTAL parallel shards spread over the GPUs; fails if any shard fails
 run_stage() {
@@ -64,13 +68,14 @@ select_lr() {
   pde_run python scripts/experiments/select_lr.py | tee -a "$LOG/select_lr.log"
 }
 
-# cells of THIS session's checkpoints (or all, without --ckpt) that still have no final LR
+# cells of THIS job's checkpoints / N (or all) that still have no final LR
 n_pending() {
-  CKPTS="$CKPTS" pde_run python -c '
+  CKPTS="$CKPTS" NS="$NS" pde_run python -c '
 import json, os
 t = json.load(open("outputs/lr_table.json"))
-mine = {int(c) for c in os.environ["CKPTS"].split()}
-print(sum(1 for x in t["pending"] + t["incomplete"] if not mine or x["ckpt"] in mine))'
+ck = {int(c) for c in os.environ["CKPTS"].split()}
+ns = {int(n) for n in os.environ["NS"].split()}
+print(sum(1 for x in t["pending"] + t["incomplete"] if (not ck or x["ckpt"] in ck) and (not ns or x["N"] in ns)))'
 }
 
 # 1-2: LR sweep, then extra rounds for cells whose best LR is at the edge

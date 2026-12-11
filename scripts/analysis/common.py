@@ -26,7 +26,11 @@ def load_predictions(variant: str = "full", runs_dir: Path = config.RUNS_DIR,
                      selected_lr_only: bool = True) -> pd.DataFrame:
     """All per-question predictions, keeping only runs at each cell's selected learning rate
     (the LR sweeps leave runs at other learning rates in the same folder)."""
-    files = sorted(runs_dir.glob(f"{variant}_*.jsonl"))
+    files = []
+    for f in sorted(runs_dir.glob(f"{variant}_*.jsonl")):          # only runs finished under the current rules
+        meta = f.with_suffix(".meta.json")
+        if meta.exists() and lrtable.finished(json.loads(meta.read_text())):
+            files.append(f)
     if not files:
         raise SystemExit(f"no {variant} runs in {runs_dir}")
     df = pd.concat([pd.read_json(f, lines=True) for f in files], ignore_index=True)
