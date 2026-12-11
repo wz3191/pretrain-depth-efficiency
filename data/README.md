@@ -1,7 +1,10 @@
 # Data
 
-`data/babi/` holds the nine bAbI files used in every experiment: tasks 1-3 of the `en-valid-10k` split
-(the 10k training set with 10% held out for validation), from bAbI v1.2 (Weston et al., 2015).
+`data/babi/` holds the nine bAbI files used in every experiment: tasks 1-3 of the 10k English version of
+bAbI v1.2 (Weston et al., 2015). If the downloaded archive has the `en-valid-10k` folder, its train/valid/test
+files are used as they are; otherwise (as with the S3 mirror) the `en-10k` training file is split by stories,
+with the last 10% of stories held out as `valid`, and the official test file is kept unchanged
+(`scripts/data/prepare_babi.py`).
 
 | File | Contents |
 |---|---|
