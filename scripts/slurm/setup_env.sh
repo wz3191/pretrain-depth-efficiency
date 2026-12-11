@@ -12,11 +12,14 @@ if [ ! -f "$PDE_OVERLAY" ]; then
   cp "$TEMPLATE" "$PDE_OVERLAY.gz"
   gunzip "$PDE_OVERLAY.gz"
 fi
+# download the conda installer on the host (the container image may have neither wget nor curl)
+MF="$(dirname "$PDE_OVERLAY")/Miniforge3-Linux-x86_64.sh"
+[ -s "$MF" ] || curl -fL -o "$MF" https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-x86_64.sh
+export MF
 singularity exec --overlay "${PDE_OVERLAY}:rw" "$PDE_SIF" /bin/bash -c '
   set -e
   if [ ! -d /ext3/miniforge3 ]; then
-    wget -q https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-x86_64.sh -O /tmp/mf.sh
-    bash /tmp/mf.sh -b -p /ext3/miniforge3
+    bash "$MF" -b -p /ext3/miniforge3
     printf "%s\n" "source /ext3/miniforge3/etc/profile.d/conda.sh" "export PATH=/ext3/miniforge3/bin:\$PATH" > /ext3/env.sh
   fi
   source /ext3/env.sh

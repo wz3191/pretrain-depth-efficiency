@@ -41,8 +41,9 @@ WARMUP_STEPS = 50
 WEIGHT_DECAY = 0.01
 GRAD_CLIP = 1.0
 EVAL_EVERY = 25
-PATIENCE = 8                               # evaluations without improvement
-MIN_STEPS = 100
+PATIENCE = 8                               # evaluations without improvement ...
+PATIENCE_EPOCHS = 5                        # ... but never less than 5 epochs (matters for large N, e.g. step0 at N=1024)
+MIN_STEPS = 200
 MAX_STEPS = 3000
 
 # GPU card assignment: each card gets early, middle and late checkpoints

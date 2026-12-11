@@ -17,7 +17,7 @@ case "$stage" in
   e1b)   for i in 1 2 3 4; do sbatch -J "e1b_$i" "$S" --exp e1b --shard "$i" --num-shards 4 "$@"; done
          sbatch -J e3 --time=01:30:00 "$S" --exp e3 "$@" ;;
   e3)    sbatch -J e3 --time=01:30:00 "$S" --exp e3 "$@" ;;
-  e2)    for c in $(python3 -c "import sys; sys.path.insert(0,'src'); from pde import config; print(*config.CHECKPOINTS)"); do
+  e2)    for c in 0 64 256 512 1000 2000 4000 8000 16000 32000 64000 80000 100000 120000 143000; do   # = config.CHECKPOINTS
            sbatch -J "e2_step$c" "$S" --exp e2 --ckpt "$c" "$@"
          done ;;
   *) echo "usage: bash scripts/slurm/submit.sh {pilot|e1a|e1b|e3|e2} [extra run_grid args]"; exit 1 ;;

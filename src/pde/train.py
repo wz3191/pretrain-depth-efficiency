@@ -120,6 +120,10 @@ def run_one(ckpt: int | None, n: int, seed: int, lr: float, data: Data, *, varia
     dt = amp_dtype(device)
     scaler = torch.amp.GradScaler("cuda", enabled=dt == torch.float16)   # loss scaling only needed for fp16
     accum = max(1, math.ceil(min(batch_size, len(encoded)) / micro_batch))
+    # patience in evaluations: at least `patience`, and at least PATIENCE_EPOCHS epochs of training data,
+    # so slow learners (e.g. the randomly initialised step0 with N=1024) are not stopped on a temporary plateau
+    steps_per_epoch = max(1, len(encoded) // min(batch_size, len(encoded)))
+    patience = max(patience, math.ceil(config.PATIENCE_EPOCHS * steps_per_epoch / eval_every))
 
     best = {"dev_acc": -1.0, "step": 0}
     best_state = None
@@ -181,7 +185,7 @@ def run_one(ckpt: int | None, n: int, seed: int, lr: float, data: Data, *, varia
             "variant": variant, "model": model_name, "best_step": best["step"], "dev_acc": best["dev_acc"],
             "stopped_step": step, "test_acc": test_acc, "train_seconds": round(train_time, 1),
             "eval_seconds": round(time.time() - t1, 1), "n_train": len(train), "n_truncated": n_trunc,
-            "n_support_lost": n_support_lost, "max_len": max_len, "history": history,
+            "n_support_lost": n_support_lost, "max_len": max_len, "patience_evals": patience, "history": history,
             "device": str(device), "amp_dtype": str(dt)}
     meta_path.write_text(json.dumps(meta, indent=1))
     del model, best_state, opt

@@ -159,7 +159,7 @@ automatically, so do not keep idle interactive GPU sessions open.
 | Optimiser | AdamW, weight decay 0.01, gradient clipping 1.0, full fine-tuning |
 | Batch | 32 (use `--micro-batch 8` for gradient accumulation if memory is short; same result) |
 | Learning rate | linear warm-up for 50 steps, then constant; value from E1 |
-| Early stopping | evaluate on dev (300 questions per task, shared by all runs) every 25 steps; stop after 8 evaluations without improvement; at least 100 and at most 3000 steps; keep the best dev step |
+| Early stopping | evaluate on dev (300 questions per task, shared by all runs) every 25 steps; stop after 8 evaluations without improvement, but never before 5 epochs without improvement (so slow learners such as step0 at N=1024 are not cut off on a plateau); at least 200 and at most 3000 steps; keep the best dev step |
 | Loss | on the answer tokens and `<eos>` only |
 | Input length | up to 2048 tokens; longer stories lose whole sentences from the start, the question is always kept (counts are logged in the meta file) |
 | Evaluation | greedy generation on the test set (at most 3 tokens, stop at `<eos>` or a newline), first word vs gold; also the highest-scoring of the 6 candidate answers |
