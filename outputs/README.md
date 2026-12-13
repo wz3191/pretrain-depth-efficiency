@@ -19,4 +19,13 @@ The matching `.meta.json` is written last, so its presence means the run finishe
 - [`tables/e2-cells.csv`](tables/e2-cells.csv) summarizes test accuracy and sample standard deviation for E2 seeds 1 and 2 at each checkpoint and sample size. The generation columns also include the matching E1 seed 0 and the three-seed mean.
 - [`tables/e2-runs.csv`](tables/e2-runs.csv) contains individual E2 run settings and metrics. Accuracy values are fractions between 0 and 1. `N` is the number of training examples per task.
 
-These tables cover 66 completed runs across 33 checkpoint–sample-size pairs. The six E2 runs for `step143000` at `N=16`, `64`, and `1024` are outside this batch. The finalized learning rate for each of those three pairs is `3e-6`.
+These tables cover all 72 E2 runs across the 36 checkpoint–sample-size pairs. 
+
+## E3 results
+
+E3 is the question-removed baseline (Kaushik & Lipton, 2018): the same SFT setup with the question deleted from the prompt, at `step0` and `step143000`, `N=1024`. The two tables use the same columns as the E2 tables.
+
+- [`tables/e3-cells.csv`](tables/e3-cells.csv) summarizes test accuracy and sample standard deviation for E3 seeds 1 and 2 at each checkpoint. The generation columns also include seed 0 (the E1 sweep run at the chosen learning rate, from `lr_sweep.csv`) and the three-seed mean. The `e2_` prefix in the column names here refers to seeds 1 and 2 of E3.
+- [`tables/e3-runs.csv`](tables/e3-runs.csv) contains individual E3 run settings and metrics.
+
+The learning rates come from `lr_noq` in `lr_table.json`: `3e-6` for `step0` and `3e-5` for `step143000`. Compare with the `N=1024` rows of `e2-cells.csv` to see how much accuracy depends on the question.
