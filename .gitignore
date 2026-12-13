@@ -1,9 +1,9 @@
 # raw download (the archive is ~15 MB; only the 9 files in data/babi/ are committed)
 data/raw/
 
-# per-question predictions are large (~80 MB for the full grid): zip them and link them from README instead
-outputs/runs/*
-!outputs/runs/.gitkeep
+# per-question predictions (outputs/runs/, ~100 MB in total, a few hundred KB per file) ARE committed.
+# Runs made under the abandoned early-stopping rule are kept locally only.
+outputs/runs_old/
 
 __pycache__/
 *.egg-info/

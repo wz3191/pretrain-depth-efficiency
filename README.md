@@ -165,8 +165,8 @@ Batch jobs are also possible: `scripts/slurm/run.sbatch` and `scripts/slurm/subm
 ## Reproducing the report
 
 1. `data/babi/` is committed; the model checkpoints come from Hugging Face.
-2. Per-question predictions (`outputs/runs/`, too large for git) are available at: **[link to be added]**.
-   Unzip them into `outputs/runs/` and run the four analysis scripts to regenerate every table and figure.
+2. Per-question predictions of every run (E1, E2, E3) are committed in `outputs/runs/` (one `.jsonl` + `.meta.json`
+   per run). Run the four analysis scripts to regenerate every table and figure.
 
 ## References
 

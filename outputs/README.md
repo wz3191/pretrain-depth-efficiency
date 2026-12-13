@@ -4,8 +4,9 @@ All scripts write here (override with the environment variable `PDE_RESULTS_DIR`
 
 | Path | Written by | In git? |
 |---|---|---|
-| `runs/{variant}_step{ckpt}_N{N}_s{seed}_lr{lr}.jsonl` | `scripts/experiments/run_grid.py` | no (large): zip the folder and link it from the top-level README |
-| `runs/*.meta.json` | same | no (shipped in the same zip) |
+| `runs/{variant}_step{ckpt}_N{N}_s{seed}_lr{lr}.jsonl` | `scripts/experiments/run_grid.py` | yes (all E1, E2 and E3 runs) |
+| `runs/*.meta.json` | same | yes |
+| `diag_long/` | step0 no-early-stopping diagnostic (5000 steps, appendix) | yes |
 | `lr_table.json` | `scripts/experiments/select_lr.py` | yes |
 | `tables/*.csv` | `scripts/data/check_data.py`, `scripts/experiments/select_lr.py`, `scripts/analysis/*.py` | yes |
 | `figures/*.png`, `figures/*.pdf` | `scripts/analysis/*.py` | yes |
