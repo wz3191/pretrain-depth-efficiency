@@ -30,3 +30,14 @@ E3 is the question-removed baseline (Kaushik & Lipton, 2018): the same SFT setup
 - [`tables/e3-runs.csv`](tables/e3-runs.csv) contains individual E3 run settings and metrics.
 
 The learning rates come from `lr_noq` in `lr_table.json`: `3e-6` for `step0` and `3e-5` for `step143000`. Compare with the `N=1024` rows of `e2-cells.csv` to see how much accuracy depends on the question.
+
+## Duplicate runs (step143000 E2 and E3)
+
+Ten runs were executed twice with identical settings: E2 at `step143000`, N=16/64/1024, seeds 1 and 2, and E3
+(question removed) at `step0` and `step143000`, seeds 1 and 2. The two executions differ only through GPU
+non-determinism (bf16, non-deterministic kernels). By a rule fixed before looking at the numbers, **the execution
+that finished first is the official one**: its predictions are in `runs/`, and `e2-*.csv` / `e3-*.csv` are computed
+from them. The later execution is kept as [`tables/rerun_step143000.csv`](tables/rerun_step143000.csv) (same columns,
+plus `experiment`) and is used only to report run-to-run variability: at `step143000`, N=1024 the two executions of
+the same seed differ by up to about 20 points on Task 2, so fine-tuning the final checkpoint is unstable.
+
