@@ -22,14 +22,14 @@ question-removed baseline for RQ2.
 ```
 README.md, requirements.txt, pyproject.toml
 src/pde/                  library code
-  config.py               all constants: checkpoints, N values, seeds, learning rates, training settings, splits over machines
+  config.py               all constants: checkpoints, N values, seeds, learning rates, training settings, Slurm partition
   babi.py                 bAbI parsing, nested per-seed sampling, fixed dev subset
   tracker.py              rule-based world-state tracker (not a model): who is where, who holds what, object paths
   shortcuts.py            shortcut rules S1/S2/S3 and the "shortcut-solvable" test labels
   errors.py               error-type classification (A4)
   formatting.py           prompt format, answer-only loss labels, sentence-level truncation of long stories
   evaluate.py             dev: candidate ranking accuracy; test: greedy generation exact match (+ ranking)
-  train.py                one SFT run with early stopping; writes per-question predictions
+  train.py                one SFT run (fixed step budget, best dev step kept); writes per-question predictions
   metrics.py              AULC, normalised gain G(t), t50, N*, bootstrap, logistic midpoint
   lrtable.py              learning-rate table I/O
 scripts/
@@ -65,17 +65,20 @@ fails for the fully pretrained model (3e-5: 99.8 / 90.5 / 80.9% on tasks 1/2/3).
 
 | Stage | What | Runs |
 |---|---|---|
-| E0 | data check, pilot, learning-rate diagnostics | done |
-| E1 | LR sweep: every (checkpoint, N) x {1e-5, 3e-5, 1e-4}, seed 0; same sweep for the E3 baseline; extra LRs for cells whose best LR is at the edge | 114 + extras |
-| E2 | seeds 1 and 2 at each cell's chosen LR (seed 0 is the E1 run at that LR) | 72 |
-| E3 | question removed (Kaushik & Lipton, 2018), step0 / step143000, N=1024, seeds 1 and 2 | 4 |
+| E0 | data check, pilot, learning-rate diagnostics, step0 no-early-stopping diagnostic (`outputs/diag_long/`) | done |
+| E1 | LR sweep: every (checkpoint, N) x {1e-5, 3e-5, 1e-4}, seed 0; same sweep for the E3 baseline; extra LRs for cells whose best LR is at the edge | 149 (done) |
+| E2 | seeds 1 and 2 at each cell's chosen LR (seed 0 is the E1 run at that LR) | 72 (done) |
+| E3 | question removed (Kaushik & Lipton, 2018), step0 / step143000, N=1024, seeds 1 and 2 | 4 (done) |
+
+All 225 runs are in `outputs/runs/`; summaries in `outputs/lr_table.json` and `outputs/tables/` (see `outputs/README.md`,
+including a note on ten step143000 runs that were executed twice).
 
 **Training budget.** Every run trains for a fixed 3000 steps (no early stopping), is evaluated on dev every 100
 steps, and the step with the best dev accuracy is evaluated on test (model selection on dev within a fixed budget,
 cf. Dodge et al., 2020). If the best step falls in the last 20% of the budget, the run is repeated with twice the
 steps (up to 12000), by the same rule for every cell. Early stopping was dropped after the pilot: small-N and step0
 runs sit on a long initial plateau where dev accuracy does not move, and a patience rule stopped them before they
-had started to learn. Runs made under the old rule are kept in `outputs/runs_old/` and are never read.
+had started to learn. Runs made under the old rule are not part of the repository.
 
 **Learning-rate rule.** Each cell takes the LR with the best dev accuracy (seed 0); every cell gets the same three
 candidates (per-checkpoint tuning as in Springer et al., 2025, here also per N). If the best LR is the smallest or
@@ -95,10 +98,12 @@ git add outputs/lr_table.json outputs/tables/lr_sweep.csv && git commit -m "Lear
 
 # E2 + E3 (seeds 1 and 2), e.g. on a teammate's account after git pull:
 bash scripts/slurm/submit.sh e2                  # 9 jobs, one per checkpoint; fails if the LR table is incomplete
+# step143000 uses small learning rates and long runs: if its job hits the 6-hour limit, resubmit it
+# (sbatch -J e2_c143000 -p c12m85-a100-1 scripts/slurm/run.sbatch --from e2 --ckpt 143000); finished runs are skipped
 ```
 
-Re-submitting a stage is safe once its previous jobs have left `squeue`: finished runs are skipped. At the end,
-copy every account's `outputs/runs/` into one folder (file names never clash) before running the analyses.
+Re-submitting a job is safe once the previous one has left `squeue`: finished runs are skipped. Runs made on
+different accounts are combined by committing `outputs/runs/` (file names never clash).
 
 ### A1-A4: analyses (CPU)
 
@@ -116,15 +121,16 @@ exact match; `--metric rank` uses candidate-ranking accuracy instead.
 
 `--reduced` (run_all.sh or run_grid.py) keeps 6 of the 9 checkpoints.
 
-## Running on NYU HPC Cloud Bursting (one interactive GPU session)
+## Running on NYU HPC Cloud Bursting
 
-Course account `ds_ga_1011-2026fa`, 300 GPU hours per student. Everything (environment, data check, training) is done
-in **one** Open OnDemand GPU session; an instance whose GPU stays idle for ~20 minutes is shut down automatically, so
-start training right after the setup.
+Course account `ds_ga_1011-2026fa`, 300 GPU hours per student. The environment and data check are done once in an
+Open OnDemand session; the experiments were run as Slurm batch jobs (`scripts/slurm/submit.sh`, partition
+`c12m85-a100-1`), which keep running when the session closes. A CPU session (partition `n2c48m24`, 0 GPUs) is enough
+to submit and monitor jobs. An interactive GPU instance whose GPU stays idle for ~20 minutes is shut down
+automatically.
 
-Session form: Number of GPUs `1`, Slurm Account `ds_ga_1011-2026fa`, Slurm Partition `c12m85-a100-1`,
-Optional slurm options `--mem=64G`, root directory `home`, Number of hours `10`
-(or partition `c24m170-a100-2` with 2 GPUs and 6 hours).
+Session form: Number of GPUs `1` (or `0` for a CPU session), Slurm Account `ds_ga_1011-2026fa`, Slurm Partition
+`c12m85-a100-1`, root directory `home`.
 
 In a terminal inside the session:
 
@@ -134,12 +140,11 @@ bash scripts/setup_env.sh                   # ~10 min: Python 3.11 + PyTorch + r
 source scripts/slurm/env.sh                 # every new terminal: activates the env
 pde_run python -m pytest -q                 # ~1 minute
 pde_run python scripts/data/check_data.py   # tracker 100% OK, answers single-token
-# then the run_all.sh commands of "Running the experiments", started with nohup (no tmux on the nodes)
+# then the submit.sh commands of "Running the experiments"
 ```
 
-`run_all.sh` runs 3 training processes per GPU and chains the stages so the GPU never sits idle. If the session ends
-early, open a new one and run the same command again: finished runs are skipped.
-Batch jobs are also possible: `scripts/slurm/run.sbatch` and `scripts/slurm/submit.sh`.
+Each Slurm job runs `scripts/run_all.sh` for its checkpoints (3 training processes per A100). `run_all.sh` can also be
+started directly inside an interactive GPU session (with nohup; there is no tmux on the nodes).
 
 ## Shared training settings (`src/pde/config.py`)
 

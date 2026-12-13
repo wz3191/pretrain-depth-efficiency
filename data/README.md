@@ -9,7 +9,7 @@ with the last 10% of stories held out as `valid`, and the official test file is 
 | File | Contents |
 |---|---|
 | `qa{1,2,3}_train.txt` | training pool; SFT subsets of N = 16 / 64 / 256 / 1024 questions per task are sampled from it |
-| `qa{1,2,3}_valid.txt` | a fixed 300-question subset per task is the dev set for early stopping and learning-rate selection |
+| `qa{1,2,3}_valid.txt` | a fixed 150-question subset per task is the dev set: it picks the best training step of every run and the learning rate of every cell |
 | `qa{1,2,3}_test.txt` | official test set, 1000 questions per task |
 
 To (re)create the folder:
