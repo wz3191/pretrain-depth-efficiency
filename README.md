@@ -35,8 +35,8 @@ src/pde/                  library code
 scripts/
   data/                   download_babi.sh, prepare_babi.py, download_checkpoints.py, check_data.py   (E0)
   experiments/            run_grid.py (E0-E3 training jobs), select_lr.py (E1)
-  analysis/               a1_timing.py, a2_shortcuts.py, a3_late.py, a4_errors.py   (A1-A4, CPU only)
-  slurm/                  env.sh, setup_env.sh, run.sbatch, submit.sh   (NYU HPC environment / batch jobs)
+  analysis/               a1_timing.py, a2_shortcuts.py, a3_late.py, a4_errors.py (A1-A4), e2_tables.py   (CPU only)
+  slurm/                  env.sh, run.sbatch, submit.sh   (NYU HPC environment / batch jobs)
   run_all.sh              all GPU stages back to back in one session
   setup_env.sh            one-command environment setup (Miniforge + Python 3.11 + requirements)
 tests/                    unit tests and an end-to-end smoke test on synthetic bAbI data (CPU)
@@ -112,6 +112,7 @@ python scripts/analysis/a1_timing.py      # RQ1: t50 with CIs, differences betwe
 python scripts/analysis/a2_shortcuts.py   # RQ2: baseline table, shortcut-solvable vs shortcut-fails curves and t50
 python scripts/analysis/a3_late.py        # RQ3: trend over the last three checkpoints (64k, 100k, 143k)
 python scripts/analysis/a4_errors.py      # error types and distance to the supporting facts
+python scripts/analysis/e2_tables.py     # E2/E3 summary tables (per run and per cell, three-seed means)
 ```
 
 Tables go to `outputs/tables/` (csv) and figures to `outputs/figures/` (png + pdf). The default metric is greedy

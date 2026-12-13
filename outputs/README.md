@@ -8,7 +8,7 @@ All scripts write here (override with the environment variable `PDE_RESULTS_DIR`
 | `runs/*.meta.json` | same | yes |
 | `diag_long/` | step0 no-early-stopping diagnostic (5000 steps, appendix) | yes |
 | `lr_table.json` | `scripts/experiments/select_lr.py` | yes |
-| `tables/*.csv` | `scripts/data/check_data.py`, `scripts/experiments/select_lr.py`, `scripts/analysis/*.py` | yes |
+| `tables/*.csv` | `scripts/data/check_data.py`, `scripts/experiments/select_lr.py`, `scripts/analysis/*.py` (E2/E3 summaries: `scripts/analysis/e2_tables.py`; `rerun_step143000.csv` is a hand-kept record) | yes |
 | `figures/*.png`, `figures/*.pdf` | `scripts/analysis/*.py` | yes |
 
 A `.jsonl` file has one line per test question with the fields
